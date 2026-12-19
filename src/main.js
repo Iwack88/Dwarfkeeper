@@ -1,6 +1,6 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES } from './config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS } from './config.js';
 import { createGrid, getTile } from './grid.js';
-import { createDwarf, dwarfTile, moveDwarfTo, updateDwarf } from './creatures.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, toggleDigOrder, describeActivity } from './creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -10,6 +10,9 @@ const grid = createGrid();
 const cam = { x: 0, y: 0, zoom: 1 };
 let selected = null;
 let selectedDwarf = null;
+const orders = new Map();
+const stock = {};
+const stockEl = document.getElementById('stock');
 
 const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
 const dwarfs = [0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3));
@@ -68,11 +71,35 @@ function draw() {
     }
     ctx.stroke();
   }
+  drawOrders(t);
   drawDwarfs(t);
   if (selected) {
     ctx.strokeStyle = '#ffd34d';
     ctx.lineWidth = 3;
     ctx.strokeRect(cam.x + selected.x * t, cam.y + selected.y * t, t, t);
+  }
+}
+
+function drawOrders(t) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const o of orders.values()) {
+    const px = cam.x + o.x * t;
+    const py = cam.y + o.y * t;
+    ctx.strokeStyle = '#ffd34d';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(px + 2, py + 2, t - 4, t - 4);
+    ctx.setLineDash([]);
+    if (t >= 16) {
+      ctx.font = `${t * 0.45}px sans-serif`;
+      ctx.fillText('⛏️', px + t / 2, py + t / 2);
+    }
+    if (o.progress > 0) {
+      const digTime = TILE_TYPES[grid.tiles[o.y][o.x].type].digTime;
+      ctx.fillStyle = '#4caf50';
+      ctx.fillRect(px + 2, py + t - 6, (t - 4) * Math.min(1, o.progress / digTime), 4);
+    }
   }
 }
 
@@ -93,18 +120,32 @@ function drawDwarfs(t) {
     ctx.font = `${Math.max(8, r * 1.2)}px sans-serif`;
     ctx.fillStyle = '#000';
     ctx.fillText(d.icon, cx, cy + 1);
+    if (t >= 16) {
+      ctx.font = `${Math.max(8, r * 0.8)}px sans-serif`;
+      ctx.fillText(DWARF_STATUS[d.status].icon, cx + r * 0.8, cy - r * 0.8);
+    }
   }
 }
 
 function dwarfInfo(d) {
-  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · HP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Schlaf ${d.sleep} · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Schlaf ${d.sleep} · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+}
+
+function stockText() {
+  const parts = Object.entries(stock).map(([k, v]) => `${RESOURCE_ICONS[k]} ${v}`);
+  return parts.length ? parts.join('  ') : 'Lager leer';
 }
 
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  for (const d of dwarfs) updateDwarf(d, dt);
+  for (const d of dwarfs) {
+    updateDwarfBrain(d, { grid, orders, stock }, dt);
+    updateDwarf(d, dt);
+  }
+  if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);
+  stockEl.textContent = stockText();
   draw();
   requestAnimationFrame(loop);
 }
@@ -191,14 +232,15 @@ function selectAt(sx, sy) {
     info.textContent = dwarfInfo(hit);
     return;
   }
-  if (selectedDwarf && tile && moveDwarfTo(grid, selectedDwarf, { x, y })) {
-    selected = { x, y };
-    info.textContent = dwarfInfo(selectedDwarf);
-    return;
-  }
   selectedDwarf = null;
   selected = tile ? { x, y } : null;
-  info.textContent = tile ? `Feld ${x}/${y}: ${TILE_TYPES[tile.type].name}` : 'Tippe auf ein Feld';
+  if (!tile) {
+    info.textContent = 'Tippe auf ein Feld';
+    return;
+  }
+  const marked = toggleDigOrder(grid, orders, x, y);
+  const name = TILE_TYPES[tile.type].name;
+  info.textContent = `Feld ${x}/${y}: ${name}${marked ? ' – Abbau markiert' : ''}`;
 }
 
 window.addEventListener('resize', () => {

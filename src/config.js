@@ -66,3 +66,16 @@ export const DIGGER_DIG_SPEED = 1;
 
 export const DWARF_FIRST_NAMES = ['Thorin', 'Balin', 'Dwalin', 'Gimra', 'Brokk', 'Hilda', 'Durgan', 'Orin', 'Helga', 'Borin', 'Thrain', 'Magni', 'Dagna', 'Skarn', 'Gundra', 'Rurik'];
 export const DWARF_LAST_NAMES = ['Eisenfaust', 'Steinbeißer', 'Goldbart', 'Felsbrecher', 'Tiefenfels', 'Kohlenbrand', 'Erzhammer', 'Schattenstollen', 'Bierbauch', 'Donnerschlag'];
+
+// Status eines Zwergs; id -> Anzeige
+export const DWARF_STATUS = {
+  ready: { name: 'Bereit', icon: '🟢' },
+  working: { name: 'Arbeitet', icon: '⚒️' },
+  resting: { name: 'Ruht', icon: '💤' },
+  eating: { name: 'Isst', icon: '🍺' },
+  fighting: { name: 'Kämpft', icon: '⚔️' },
+  unconscious: { name: 'Bewusstlos', icon: '💫' },
+  captured: { name: 'Gefangen', icon: '⛓️' },
+};
+
+export const RESOURCE_ICONS = { gold: '🪙', mushroom: '🍄', coal: '⚫', iron: '🔩', mithril: '💠', diamond: '💎' };

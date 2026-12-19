@@ -27,3 +27,12 @@ html, body {
   font-size: 15px;
   pointer-events: none;
 }
+
+#info {
+  white-space: pre-line;
+}
+
+#stock {
+  margin-bottom: 4px;
+  opacity: 0.85;
+}
