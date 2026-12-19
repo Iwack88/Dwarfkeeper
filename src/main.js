@@ -1,6 +1,6 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from './config.js';
-import { createGrid, getTile, getRoom, canDig } from './grid.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from './creatures.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { createGrid, getTile, getRoom, canDig } from 'dk/grid.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');

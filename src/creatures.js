@@ -1,6 +1,6 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES, RESOURCES, ROOMS } from './config.js';
-import { findPath, isWalkable, distanceMap } from './pathfinding.js';
-import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from './grid.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
+import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];

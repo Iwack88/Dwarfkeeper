@@ -1,5 +1,5 @@
-import { TILE_TYPES, WALKABLE_KINDS } from './config.js';
-import { inBounds } from './grid.js';
+import { TILE_TYPES, WALKABLE_KINDS } from 'dk/config.js';
+import { inBounds } from 'dk/grid.js';
 
 export function isWalkable(grid, x, y) {
   return inBounds(grid, x, y) && WALKABLE_KINDS.includes(TILE_TYPES[grid.tiles[y][x].type].kind);

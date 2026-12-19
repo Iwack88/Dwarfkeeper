@@ -20,6 +20,21 @@
   <div id="stock"></div>
   <div id="info">Tippe auf ein Feld</div>
 </div>
-<script type="module" src="src/main.js"></script>
+<script>
+// Cache-Busting: GitHub Pages cached Dateien ca. 10 Min. Jedes Modul wird mit Zeitstempel geladen.
+(() => {
+  const v = Date.now();
+  const imports = {};
+  for (const m of ["config", "grid", "pathfinding", "creatures"]) imports[`dk/${m}.js`] = `./src/${m}.js?v=${v}`;
+  const map = document.createElement("script");
+  map.type = "importmap";
+  map.textContent = JSON.stringify({ imports });
+  document.head.append(map);
+  const main = document.createElement("script");
+  main.type = "module";
+  main.src = `./src/main.js?v=${v}`;
+  document.head.append(main);
+})();
+</script>
 </body>
 </html>
