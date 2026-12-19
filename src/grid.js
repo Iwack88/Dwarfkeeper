@@ -1,4 +1,4 @@
-import { GRID_SIZE } from './config.js';
+import { GRID_SIZE, BASE_SIZE } from './config.js';
 
 export function createGrid(size = GRID_SIZE) {
   const tiles = [];
@@ -8,6 +8,12 @@ export function createGrid(size = GRID_SIZE) {
       row.push({ type: 'earth' });
     }
     tiles.push(row);
+  }
+  const start = Math.floor((size - BASE_SIZE) / 2);
+  for (let y = start; y < start + BASE_SIZE; y++) {
+    for (let x = start; x < start + BASE_SIZE; x++) {
+      tiles[y][x].type = 'floor';
+    }
   }
   return { size, tiles };
 }

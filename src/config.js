@@ -1,10 +1,12 @@
 export const GRID_SIZE = 60;
+export const BASE_SIZE = 8;
 export const BASE_TILE_PX = 32;
 export const MIN_ZOOM = 0.4;
 export const MAX_ZOOM = 3;
 
 // digTime in Sekunden; diggable: false = nicht abbaubar; special = Sonder-Tile; resource = liefert Ressource
 export const TILE_TYPES = {
+  floor: { name: 'Basis (frei)', color: '#9a8a70', diggable: false, walkable: true },
   earth: { name: 'Erde', color: '#6b4a2f', diggable: true, digTime: 10 },
   rock: { name: 'Fels', color: '#7a7a80', diggable: true, digTime: 30 },
   gold: { name: 'Gold', color: '#e0b92e', diggable: true, digTime: 15, resource: 'gold' },
