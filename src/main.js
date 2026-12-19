@@ -1,5 +1,6 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, TILE_TYPES } from './config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES } from './config.js';
 import { createGrid, getTile } from './grid.js';
+import { createDwarf, dwarfTile, moveDwarfTo, updateDwarf } from './creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -8,6 +9,10 @@ const info = document.getElementById('info');
 const grid = createGrid();
 const cam = { x: 0, y: 0, zoom: 1 };
 let selected = null;
+let selectedDwarf = null;
+
+const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
+const dwarfs = [0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3));
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -63,11 +68,45 @@ function draw() {
     }
     ctx.stroke();
   }
+  drawDwarfs(t);
   if (selected) {
     ctx.strokeStyle = '#ffd34d';
     ctx.lineWidth = 3;
     ctx.strokeRect(cam.x + selected.x * t, cam.y + selected.y * t, t, t);
   }
+}
+
+function drawDwarfs(t) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const d of dwarfs) {
+    const cx = cam.x + d.x * t;
+    const cy = cam.y + d.y * t;
+    const r = t * 0.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = DWARF_ROLES[d.role].color;
+    ctx.fill();
+    ctx.lineWidth = d === selectedDwarf ? 3 : 1.5;
+    ctx.strokeStyle = d === selectedDwarf ? '#ffffff' : '#000000';
+    ctx.stroke();
+    ctx.font = `${Math.max(8, r * 1.2)}px sans-serif`;
+    ctx.fillStyle = '#000';
+    ctx.fillText(d.icon, cx, cy + 1);
+  }
+}
+
+function dwarfInfo(d) {
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · HP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Schlaf ${d.sleep} · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  for (const d of dwarfs) updateDwarf(d, dt);
+  draw();
+  requestAnimationFrame(loop);
 }
 
 // Touch / Maus über Pointer Events: 1 Finger = ziehen/tippen, 2 Finger = Pinch-Zoom
@@ -145,9 +184,21 @@ function pinchState() {
 function selectAt(sx, sy) {
   const { x, y } = screenToTile(sx, sy);
   const tile = getTile(grid, x, y);
+  const hit = dwarfs.find((d) => { const dt = dwarfTile(d); return dt.x === x && dt.y === y; });
+  if (hit) {
+    selectedDwarf = hit;
+    selected = null;
+    info.textContent = dwarfInfo(hit);
+    return;
+  }
+  if (selectedDwarf && tile && moveDwarfTo(grid, selectedDwarf, { x, y })) {
+    selected = { x, y };
+    info.textContent = dwarfInfo(selectedDwarf);
+    return;
+  }
+  selectedDwarf = null;
   selected = tile ? { x, y } : null;
   info.textContent = tile ? `Feld ${x}/${y}: ${TILE_TYPES[tile.type].name}` : 'Tippe auf ein Feld';
-  draw();
 }
 
 window.addEventListener('resize', () => {
@@ -155,6 +206,9 @@ window.addEventListener('resize', () => {
   resize();
 });
 
-cam.zoom = Math.min(1, window.innerWidth / (grid.size * BASE_TILE_PX / 2));
+cam.zoom = 1;
+cam.x = window.innerWidth / 2 - (baseStart + BASE_SIZE / 2) * tilePx();
+cam.y = window.innerHeight / 2 - (baseStart + BASE_SIZE / 2) * tilePx();
 clampCamera();
 resize();
+requestAnimationFrame(loop);

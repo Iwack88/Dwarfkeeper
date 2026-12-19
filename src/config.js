@@ -41,3 +41,28 @@ export const RESOURCES = {
   mithril: { name: 'Mithril' },
   diamond: { name: 'Diamant' },
 };
+
+// Begehbar sind alle Tiles, die nicht abbaubar oder gesperrt sind
+export const WALKABLE_KINDS = ['empty', 'claimed', 'room'];
+
+// Rollen sind datengetrieben; abilities legt fest, wer was darf (z.B. nur Digger können graben)
+export const DWARF_ROLES = {
+  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig'] },
+};
+
+export const DWARF_BASE_STATS = {
+  maxHp: 100,
+  hunger: 100, // 100 = satt
+  sleep: 100, // 100 = ausgeruht
+  morale: 100,
+  salary: 10, // Gehalt pro Tag
+  level: 1,
+  moveSpeed: 2, // Tiles pro Sekunde
+  damage: 5,
+};
+
+// Sondereigenschaft Digger: Grabgeschwindigkeit als Multiplikator auf die digTime
+export const DIGGER_DIG_SPEED = 1;
+
+export const DWARF_FIRST_NAMES = ['Thorin', 'Balin', 'Dwalin', 'Gimra', 'Brokk', 'Hilda', 'Durgan', 'Orin', 'Helga', 'Borin', 'Thrain', 'Magni', 'Dagna', 'Skarn', 'Gundra', 'Rurik'];
+export const DWARF_LAST_NAMES = ['Eisenfaust', 'Steinbeißer', 'Goldbart', 'Felsbrecher', 'Tiefenfels', 'Kohlenbrand', 'Erzhammer', 'Schattenstollen', 'Bierbauch', 'Donnerschlag'];
