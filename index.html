@@ -11,6 +11,7 @@
 <canvas id="game"></canvas>
 <div id="buttons">
   <button id="btn-creatures" type="button">👥 Kreaturen</button>
+  <button id="btn-build" type="button">🔨 Bauen</button>
   <button id="btn-rooms" type="button">🏛️ Räume</button>
 </div>
 <div id="creatures" class="overview" hidden>
@@ -21,6 +22,7 @@
   <div class="panel-head"><strong>Räume</strong><button id="rooms-close" type="button">✕</button></div>
   <div id="rooms-list"></div>
 </div>
+<div id="build-menu" hidden></div>
 <div id="hud">
   <div id="stock"></div>
   <div id="info">Tippe auf ein Feld</div>
@@ -30,7 +32,7 @@
 (() => {
   const v = Date.now();
   const imports = {};
-  for (const m of ["config", "grid", "pathfinding", "creatures"]) imports[`dk/${m}.js`] = `./src/${m}.js?v=${v}`;
+  for (const m of ["config", "grid", "pathfinding", "creatures", "building"]) imports[`dk/${m}.js`] = `./src/${m}.js?v=${v}`;
   const map = document.createElement("script");
   map.type = "importmap";
   map.textContent = JSON.stringify({ imports });

@@ -1,4 +1,4 @@
-import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, TREASURY_SIZE, ROOMS, RESOURCES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from 'dk/config.js';
+import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, TREASURY_SIZE, START_GOLD, ROOMS, RESOURCES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from 'dk/config.js';
 
 export function createGrid(size = GRID_SIZE) {
   const tiles = [];
@@ -20,6 +20,15 @@ export function createGrid(size = GRID_SIZE) {
   for (let y = tStart; y < tStart + TREASURY_SIZE; y++) {
     for (let x = tStart; x < tStart + TREASURY_SIZE; x++) {
       tiles[y][x] = { type: 'treasury', stored: {}, reserved: {} };
+    }
+  }
+  // Startgold gleichmäßig auf die Schatzkammer verteilen
+  let gold = START_GOLD;
+  for (let y = tStart; y < tStart + TREASURY_SIZE && gold > 0; y++) {
+    for (let x = tStart; x < tStart + TREASURY_SIZE && gold > 0; x++) {
+      const put = Math.min(gold, ROOMS.treasury.capacity.gold);
+      tiles[y][x].stored.gold = put;
+      gold -= put;
     }
   }
   scatterClusters(tiles, size, 'gold', GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX);
@@ -140,7 +149,9 @@ export function getRoom(grid, x, y) {
       stored[res] = (stored[res] ?? 0) + (tile.stored?.[res] ?? 0);
     }
   }
-  return { type: roomType, tiles, keys, capacity, stored };
+  const perTile = ROOMS[roomType].slotsPerTile;
+  const slots = perTile ? { total: tiles.length * perTile, used: tiles.filter((c) => grid.tiles[c.y][c.x].bed != null).length } : null;
+  return { type: roomType, tiles, keys, capacity, stored, slots };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

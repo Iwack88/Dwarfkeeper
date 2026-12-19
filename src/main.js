@@ -1,5 +1,6 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
+import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
@@ -17,7 +18,8 @@ let areaStart = null;
 let areaRect = null;
 const orders = new Map();
 const items = new Map(); // liegende Ressourcen: Tile-Key -> { x, y, resource, amount, assignee }
-const stock = {};
+const stock = { gold: START_GOLD };
+let buildType = null; // gewählter Raumtyp im Baumodus
 const stockEl = document.getElementById('stock');
 
 const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
@@ -86,6 +88,10 @@ function draw() {
   drawDwarfs(t);
   if (areaRect) {
     const r = areaRect;
+    if (buildType) {
+      ctx.fillStyle = 'rgba(180, 139, 224, 0.45)';
+      for (const c of buildableTiles(grid, r)) ctx.fillRect(cam.x + c.x * t, cam.y + c.y * t, t, t);
+    }
     ctx.fillStyle = 'rgba(255, 211, 77, 0.25)';
     ctx.fillRect(cam.x + r.x0 * t, cam.y + r.y0 * t, (r.x1 - r.x0 + 1) * t, (r.y1 - r.y0 + 1) * t);
     ctx.strokeStyle = '#ffd34d';
@@ -171,6 +177,15 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.stroke();
       }
       if (grid.tiles[y][x].type === 'treasury') drawTreasuryGold(px, py, t, grid.tiles[y][x]);
+      if (grid.tiles[y][x].bed != null && t >= 14) {
+        ctx.fillStyle = '#7a3b3b';
+        ctx.fillRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
+        ctx.fillStyle = '#e8e0d0';
+        ctx.fillRect(px + t * 0.22, py + t * 0.34, t * 0.2, t * 0.32);
+      } else if (grid.tiles[y][x].bedReserved != null && t >= 14) {
+        ctx.strokeStyle = '#b48be0';
+        ctx.strokeRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
+      }
       const n = isClaimed(x, y - 1);
       const e = isClaimed(x + 1, y);
       const s = isClaimed(x, y + 1);
@@ -218,8 +233,14 @@ function drawOrders(t) {
   }
 }
 
-function roomInfo(room) {
+function roomParts(room) {
   const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
+  if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
+  return parts;
+}
+
+function roomInfo(room) {
+  const parts = roomParts(room);
   return `${ROOMS[room.type].name} · ${room.tiles.length} Felder · ${parts.join('  ')}`;
 }
 
@@ -324,7 +345,14 @@ canvas.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   dragDist = 0;
   clearTimeout(pressTimer);
-  if (pointers.size === 1) {
+  if (pointers.size === 1 && buildType) {
+    // Im Baumodus startet die Auswahl sofort
+    const c = screenToTile(e.clientX, e.clientY);
+    if (getTile(grid, c.x, c.y)) {
+      areaStart = c;
+      areaRect = rectOf(c, c);
+    }
+  } else if (pointers.size === 1) {
     // Langes Drücken auf ein abbaubares Tile startet die Bereichsauswahl
     const { clientX, clientY } = e;
     pressTimer = setTimeout(() => {
@@ -425,6 +453,15 @@ function rectOf(a, b) {
 
 // Zentrale Stelle für Bereichsauswahl; später hier weitere Modi (z.B. Bauen) ergänzen
 function onAreaSelected(rect) {
+  if (buildType) {
+    const wanted = buildableTiles(grid, rect).length;
+    const { built } = buildRoom(grid, stock, buildType, rect);
+    const name = ROOMS[buildType].name;
+    if (!wanted) info.textContent = 'Nur auf eroberten Feldern baubar';
+    else if (built < wanted) info.textContent = `${name}: ${built}/${wanted} Felder gebaut (zu wenig Rohstoffe)`;
+    else info.textContent = `${name}: ${built} Felder gebaut`;
+    return;
+  }
   selectedRoomSeed = null;
   selectedDwarf = null;
   selected = null;
@@ -541,7 +578,7 @@ let roomsTimer = null;
 const roomTexts = new Map(); // Seed-Tile-Key -> { el, seed }
 
 function roomSummary(room) {
-  const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
+  const parts = roomParts(room);
   return `${room.tiles.length} Felder · ${parts.join('  ')}`;
 }
 
@@ -606,3 +643,41 @@ document.getElementById('btn-rooms').addEventListener('click', () => {
   roomsTimer = setInterval(refreshRooms, 500);
 });
 document.getElementById('rooms-close').addEventListener('click', closeRooms);
+
+// Baumenü
+const buildMenu = document.getElementById('build-menu');
+const buildBtn = document.getElementById('btn-build');
+
+function costText(roomType) {
+  return Object.entries(ROOMS[roomType].costPerTile).map(([r, n]) => `${RESOURCE_ICONS[r]} ${n}`).join(' ');
+}
+
+function setBuildType(type) {
+  buildType = type;
+  buildBtn.classList.toggle('active', !!type);
+  buildMenu.hidden = true;
+  if (type) info.textContent = `${ROOMS[type].name}: Felder ziehen (${costText(type)} pro Feld). Zwei Finger verschieben die Karte.`;
+}
+
+function renderBuildMenu() {
+  buildMenu.replaceChildren();
+  for (const [type, room] of buildableRooms()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${room.icon} ${room.name} · ${costText(type)} pro Feld`;
+    b.addEventListener('click', () => setBuildType(type));
+    buildMenu.append(b);
+  }
+}
+
+buildBtn.addEventListener('click', () => {
+  if (buildType) {
+    setBuildType(null);
+    info.textContent = 'Baumodus beendet';
+    return;
+  }
+  closeCreatures();
+  closeRooms();
+  renderBuildMenu();
+  buildMenu.hidden = !buildMenu.hidden;
+});

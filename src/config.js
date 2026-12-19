@@ -29,6 +29,7 @@ export const TILE_TYPES = {
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
   treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
+  bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
@@ -94,5 +95,11 @@ export const GOLD_CLUSTER_MAX = 15;
 // Räume: Kapazität pro Tile und Ressource
 export const ROOMS = {
   treasury: { name: 'Schatzkammer', color: '#ffd34d', capacity: { gold: 10 } }, // Kapazität pro Tile
+  // buildable: im Baumenü wählbar; costPerTile: Kosten pro Tile; slotsPerTile: Schlafplätze pro Tile
+  // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Schatzkammer/Schlafraum: keine)
+  bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
 };
 export const TREASURY_SIZE = 4;
+
+export const START_GOLD = 50;
+export const BED_BUILD_TIME = 3; // Sekunden, bis ein Zwerg sein Bett gebaut hat
