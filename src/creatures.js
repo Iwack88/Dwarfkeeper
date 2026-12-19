@@ -136,7 +136,57 @@ export function assignTasks(dwarfs, ctx) {
   const { grid, orders } = ctx;
   const free = [...orders.values()].filter((o) => !o.assignee);
   const candidates = dwarfs.filter((d) => d.status === 'ready');
-  if (!free.length || !candidates.length) return;
+  if (!candidates.length) return;
+  if (free.length) assignOrders(candidates, free, ctx);
+  assignAutoClaims(candidates.filter((d) => d.status === 'ready' && canDo(d, 'claim')), ctx);
+}
+
+function startTask(dwarf, order, stand, path) {
+  order.assignee = dwarf.id;
+  dwarf.task = { type: order.type, order, stand, phase: 'moving' };
+  dwarf.path = path;
+  dwarf.status = 'working';
+}
+
+function isClaimedKind(grid, x, y) {
+  const tile = getTile(grid, x, y);
+  return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
+}
+
+// Bereite Zwerge erobern selbstständig das nächste leere Tile, das an ein erobertes grenzt
+function assignAutoClaims(ready, ctx) {
+  const { grid, orders } = ctx;
+  if (!ready.length) return;
+  const frontier = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (grid.tiles[y][x].type !== 'empty' || orders.has(orderKey(grid, x, y))) continue;
+      if (NEIGHBORS.some(([dx, dy]) => isClaimedKind(grid, x + dx, y + dy))) frontier.push({ x, y });
+    }
+  }
+  if (!frontier.length) return;
+  const pairs = [];
+  for (const dwarf of ready) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const c of frontier) {
+      const d = dist[c.y * grid.size + c.x];
+      if (d >= 0) pairs.push({ dwarf, c, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, c } of pairs) {
+    const key = orderKey(grid, c.x, c.y);
+    if (dwarf.status !== 'ready' || orders.has(key)) continue;
+    const path = findPath(grid, dwarfTile(dwarf), c);
+    if (!path) continue;
+    const order = { ...newOrder(c.x, c.y, 'claim'), auto: true };
+    orders.set(key, order);
+    startTask(dwarf, order, c, path);
+  }
+}
+
+function assignOrders(candidates, free, ctx) {
+  const { grid } = ctx;
 
   const pairs = [];
   for (const dwarf of candidates) {
@@ -157,10 +207,7 @@ export function assignTasks(dwarfs, ctx) {
     if (order.assignee || dwarf.status !== 'ready') continue;
     const path = findPath(grid, dwarfTile(dwarf), stand);
     if (!path) continue;
-    order.assignee = dwarf.id;
-    dwarf.task = { type: order.type, order, stand, phase: 'moving' };
-    dwarf.path = path;
-    dwarf.status = 'working';
+    startTask(dwarf, order, stand, path);
   }
 }
 
