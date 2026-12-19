@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR } from './config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR } from './config.js';
 import { createGrid, getTile } from './grid.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from './creatures.js';
 
@@ -58,6 +58,8 @@ function draw() {
     for (let x = x0; x <= x1; x++) {
       ctx.fillStyle = TILE_TYPES[grid.tiles[y][x].type].color;
       ctx.fillRect(cam.x + x * t, cam.y + y * t, t + 0.5, t + 0.5);
+      const vein = TILE_TYPES[grid.tiles[y][x].type].vein;
+      if (vein) drawVeins(cam.x + x * t, cam.y + y * t, t, x, y, vein);
     }
   }
   if (t >= 12) {
@@ -92,12 +94,35 @@ function draw() {
   }
 }
 
+// Deterministische Adern/Flecken, damit sie beim Neuzeichnen nicht flackern
+function drawVeins(px, py, t, x, y, color) {
+  let h = (x * 73856093) ^ (y * 19349663);
+  const rnd = () => {
+    h = (h * 1103515245 + 12345) & 0x7fffffff;
+    return h / 0x7fffffff;
+  };
+  ctx.fillStyle = color;
+  const n = t >= 14 ? 6 : 3;
+  const size = Math.max(1.5, t * 0.13);
+  for (let i = 0; i < n; i++) ctx.fillRect(px + rnd() * (t - size), py + rnd() * (t - size), size, size);
+  if (t >= 14) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1, t * 0.06);
+    ctx.beginPath();
+    const sx = px + rnd() * t * 0.5;
+    const sy = py + rnd() * t * 0.5;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + t * 0.4, sy + t * 0.3);
+    ctx.stroke();
+  }
+}
+
 const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
   return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
 };
 
-// Holzboden mit Steinmauer an allen Seiten, die nicht an ein eroberte Nachbar-Tile grenzen.
+// Steinboden mit hellerer Steinmauer an allen Seiten, die nicht an ein eroberte Nachbar-Tile grenzen.
 // Ecken: außen (zwei Mauern treffen sich) und innen (beide Nachbarn erobert, Diagonale nicht).
 function drawClaimed(t, x0, y0, x1, y1) {
   const w = Math.max(2, t * 0.16);
@@ -110,13 +135,15 @@ function drawClaimed(t, x0, y0, x1, y1) {
       ctx.fillStyle = TILE_TYPES.claimed.color;
       ctx.fillRect(px, py, t + 0.5, t + 0.5);
       if (t >= 14) {
-        ctx.strokeStyle = 'rgba(60, 35, 10, 0.35)';
+        // Steinplatten: Fugen am Tile-Rand und eine Mittelfuge
+        ctx.strokeStyle = FLOOR_LINE_COLOR;
         ctx.lineWidth = 1;
+        ctx.strokeRect(px + 0.5, py + 0.5, t - 1, t - 1);
         ctx.beginPath();
-        for (let i = 1; i < 4; i++) {
-          ctx.moveTo(px, py + (t * i) / 4);
-          ctx.lineTo(px + t, py + (t * i) / 4);
-        }
+        ctx.moveTo(px, py + t / 2);
+        ctx.lineTo(px + t, py + t / 2);
+        ctx.moveTo(px + t / 2, py);
+        ctx.lineTo(px + t / 2, py + t / 2);
         ctx.stroke();
       }
       const n = isClaimed(x, y - 1);
@@ -128,9 +155,9 @@ function drawClaimed(t, x0, y0, x1, y1) {
       }
     }
   }
-  ctx.fillStyle = WALL_COLOR;
   for (const c of wall) {
     const { px, py } = c;
+    ctx.fillStyle = WALL_COLOR;
     if (!c.n) ctx.fillRect(px, py, t, w);
     if (!c.s) ctx.fillRect(px, py + t - w, t, w);
     if (!c.w) ctx.fillRect(px, py, w, t);

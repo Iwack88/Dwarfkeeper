@@ -76,12 +76,11 @@ export const ORDER_TYPES = {
 
 export const orderKey = (grid, x, y) => y * grid.size + x;
 
-// Welcher Auftrag ist auf diesem Tile möglich?
+// Welcher manuelle Auftrag ist auf diesem Tile möglich? Erobern machen Zwerge nur automatisch.
 export function orderTypeFor(tile) {
   if (!tile) return null;
   const kind = TILE_TYPES[tile.type].kind;
   if (kind === 'minable') return 'dig';
-  if (kind === 'empty') return 'claim';
   return null;
 }
 
@@ -94,8 +93,9 @@ const newOrder = (x, y, type) => ({ x, y, type, assignee: null, progress: 0 });
 // Liefert true, wenn ein Auftrag neu angelegt wurde
 export function toggleOrder(grid, orders, x, y) {
   const key = orderKey(grid, x, y);
-  if (orders.has(key)) {
-    orders.delete(key);
+  const existing = orders.get(key);
+  if (existing) {
+    if (!existing.auto) orders.delete(key);
     return false;
   }
   const type = orderTypeFor(getTile(grid, x, y));

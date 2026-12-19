@@ -1,4 +1,4 @@
-import { GRID_SIZE, BASE_SIZE, TILE_TYPES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from './config.js';
+import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from './config.js';
 
 export function createGrid(size = GRID_SIZE) {
   const tiles = [];
@@ -15,7 +15,44 @@ export function createGrid(size = GRID_SIZE) {
       tiles[y][x].type = 'claimed';
     }
   }
+  scatterClusters(tiles, size, 'gold', GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX);
   return { size, tiles };
+}
+
+// Verwandelt `share` aller Erd-Tiles in zusammenhängende Cluster (Größe min..max) des Typs
+function scatterClusters(tiles, size, type, share, min, max) {
+  const earth = [];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (tiles[y][x].type === 'earth') earth.push({ x, y });
+  let remaining = Math.round(earth.length * share);
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const owner = new Map(); // Tile-Key -> Cluster-Nr., damit Cluster sich nicht berühren
+  let clusterId = 0;
+  // Frei: Erde, und kein Nachbar gehört zu einem anderen Cluster
+  const free = (x, y, id) => {
+    if (x < 0 || y < 0 || x >= size || y >= size || tiles[y][x].type !== 'earth') return false;
+    return dirs.every(([dx, dy]) => {
+      const o = owner.get((y + dy) * size + x + dx);
+      return o === undefined || o === id;
+    });
+  };
+  let guard = remaining * 20;
+  while (remaining > 0 && guard-- > 0) {
+    const seed = earth[Math.floor(Math.random() * earth.length)];
+    if (!free(seed.x, seed.y, 0)) continue;
+    const target = Math.min(remaining, min + Math.floor(Math.random() * (max - min + 1)));
+    const id = ++clusterId;
+    const frontier = [seed];
+    let placed = 0;
+    while (frontier.length && placed < target) {
+      const c = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
+      if (!free(c.x, c.y, id)) continue;
+      tiles[c.y][c.x].type = type;
+      owner.set(c.y * size + c.x, id);
+      placed++;
+      for (const [dx, dy] of dirs) frontier.push({ x: c.x + dx, y: c.y + dy });
+    }
+    remaining -= placed;
+  }
 }
 
 export function inBounds(grid, x, y) {

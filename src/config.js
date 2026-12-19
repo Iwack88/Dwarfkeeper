@@ -20,14 +20,14 @@ export const ROOM_BASE = 'claimed';
 export const TILE_TYPES = {
   earth: { name: 'Erde', color: '#6b4a2f', kind: 'minable', digTime: 10 },
   rock: { name: 'Fels', color: '#7a7a80', kind: 'minable', digTime: 30 },
-  gold: { name: 'Gold', color: '#e0b92e', kind: 'minable', digTime: 15, resource: 'gold' },
+  gold: { name: 'Gold', color: '#6b4a2f', vein: '#f0c93a', kind: 'minable', digTime: 15, resource: 'gold' },
   mushroom: { name: 'Pilz', color: '#b06ab3', kind: 'minable', digTime: 40, resource: 'mushroom' },
   coal: { name: 'Kohle', color: '#2a2a2e', kind: 'minable', digTime: 50, resource: 'coal' },
   iron: { name: 'Eisen', color: '#a9654a', kind: 'minable', digTime: 60, resource: 'iron' },
   mithril: { name: 'Mithril', color: '#5cc8d8', kind: 'minable', digTime: 120, resource: 'mithril' },
   diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 420, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
-  claimed: { name: 'Erobert (Holzboden)', color: '#a0703a', kind: 'claimed' },
+  claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
@@ -82,4 +82,10 @@ export const RESOURCE_ICONS = { gold: '🪙', mushroom: '🍄', coal: '⚫', iro
 
 // Dauer des Eroberns eines leeren Tiles in Sekunden
 export const CLAIM_TIME = 5;
-export const WALL_COLOR = '#8a8a92';
+export const WALL_COLOR = '#b4b4bc';
+export const FLOOR_LINE_COLOR = 'rgba(0, 0, 0, 0.3)';
+
+// Goldadern: Anteil der Erd-Tiles (ohne Basis) und Cluster-Größe
+export const GOLD_SHARE = 0.2;
+export const GOLD_CLUSTER_MIN = 3;
+export const GOLD_CLUSTER_MAX = 15;
