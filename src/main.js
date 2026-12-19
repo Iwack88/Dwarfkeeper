@@ -1,5 +1,5 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
-import { createGrid, getTile, getRoom, canDig } from 'dk/grid.js';
+import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
@@ -526,9 +526,83 @@ function focusDwarf(d) {
 }
 
 document.getElementById('btn-creatures').addEventListener('click', () => {
+  closeRooms();
   renderCreatures();
   refreshCreatures();
   panel.hidden = false;
   panelTimer = setInterval(refreshCreatures, 500);
 });
 document.getElementById('creatures-close').addEventListener('click', closeCreatures);
+
+// Räume-Übersicht: nach Raumtyp gruppiert, Auswahl springt zum Raum
+const roomsPanel = document.getElementById('rooms');
+const roomsList = document.getElementById('rooms-list');
+let roomsTimer = null;
+const roomTexts = new Map(); // Seed-Tile-Key -> { el, seed }
+
+function roomSummary(room) {
+  const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
+  return `${room.tiles.length} Felder · ${parts.join('  ')}`;
+}
+
+function renderRooms() {
+  roomsList.replaceChildren();
+  roomTexts.clear();
+  const rooms = listRooms(grid);
+  for (const [type, def] of Object.entries(ROOMS)) {
+    const members = rooms.filter((r) => r.type === type);
+    const title = document.createElement('div');
+    title.className = 'cat-title';
+    title.textContent = `🏛️ ${def.name} (${members.length})`;
+    roomsList.append(title);
+    for (const room of members) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'creature';
+      const text = document.createElement('span');
+      text.textContent = `${def.name} bei ${room.seed.x}/${room.seed.y}`;
+      const small = document.createElement('small');
+      text.append(small);
+      b.append(text);
+      b.addEventListener('click', () => focusRoom(room.seed));
+      roomsList.append(b);
+      roomTexts.set(room.seed.y * grid.size + room.seed.x, { el: small, seed: room.seed });
+    }
+  }
+}
+
+function refreshRooms() {
+  for (const { el, seed } of roomTexts.values()) {
+    const room = getRoom(grid, seed.x, seed.y);
+    if (room) el.textContent = roomSummary(room);
+  }
+}
+
+function closeRooms() {
+  roomsPanel.hidden = true;
+  clearInterval(roomsTimer);
+}
+
+function focusRoom(seed) {
+  const room = getRoom(grid, seed.x, seed.y);
+  if (!room) return;
+  selectedDwarf = null;
+  selected = null;
+  selectedRoomSeed = seed;
+  const cx = room.tiles.reduce((a, c) => a + c.x + 0.5, 0) / room.tiles.length;
+  const cy = room.tiles.reduce((a, c) => a + c.y + 0.5, 0) / room.tiles.length;
+  cam.zoom = Math.max(cam.zoom, 1);
+  cam.x = window.innerWidth / 2 - cx * tilePx();
+  cam.y = window.innerHeight / 2 - cy * tilePx();
+  clampCamera();
+  closeRooms();
+}
+
+document.getElementById('btn-rooms').addEventListener('click', () => {
+  closeCreatures();
+  renderRooms();
+  refreshRooms();
+  roomsPanel.hidden = false;
+  roomsTimer = setInterval(refreshRooms, 500);
+});
+document.getElementById('rooms-close').addEventListener('click', closeRooms);

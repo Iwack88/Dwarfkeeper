@@ -11,10 +11,15 @@
 <canvas id="game"></canvas>
 <div id="buttons">
   <button id="btn-creatures" type="button">👥 Kreaturen</button>
+  <button id="btn-rooms" type="button">🏛️ Räume</button>
 </div>
-<div id="creatures" hidden>
+<div id="creatures" class="overview" hidden>
   <div class="panel-head"><strong>Kreaturen</strong><button id="creatures-close" type="button">✕</button></div>
   <div id="creatures-list"></div>
+</div>
+<div id="rooms" class="overview" hidden>
+  <div class="panel-head"><strong>Räume</strong><button id="rooms-close" type="button">✕</button></div>
+  <div id="rooms-list"></div>
 </div>
 <div id="hud">
   <div id="stock"></div>

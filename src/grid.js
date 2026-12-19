@@ -142,3 +142,19 @@ export function getRoom(grid, x, y) {
   }
   return { type: roomType, tiles, keys, capacity, stored };
 }
+
+// Alle Räume des Spielfelds (jeweils zusammenhängend)
+export function listRooms(grid) {
+  const seen = new Set();
+  const rooms = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (seen.has(y * grid.size + x)) continue;
+      const room = getRoom(grid, x, y);
+      if (!room) continue;
+      for (const k of room.keys) seen.add(k);
+      rooms.push({ ...room, seed: { x, y } });
+    }
+  }
+  return rooms;
+}

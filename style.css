@@ -61,7 +61,8 @@ button.active {
   border-color: #ffd34d;
 }
 
-#creatures {
+#creatures,
+.overview {
   position: fixed;
   inset: 0;
   background: rgba(20, 20, 24, 0.96);
@@ -71,7 +72,8 @@ button.active {
   box-sizing: border-box;
 }
 
-#creatures[hidden] {
+#creatures[hidden],
+.overview[hidden] {
   display: none;
 }
 
