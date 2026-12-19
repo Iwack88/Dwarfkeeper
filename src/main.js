@@ -1,6 +1,6 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS } from './config.js';
 import { createGrid, getTile } from './grid.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, toggleDigOrder, setDigOrdersInRect, describeActivity } from './creatures.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleDigOrder, setDigOrdersInRect, describeActivity } from './creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -148,9 +148,15 @@ function stockText() {
 }
 
 let last = performance.now();
+let assignTimer = 0;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  assignTimer -= dt;
+  if (assignTimer <= 0) {
+    assignTimer = 0.5;
+    assignTasks(dwarfs, { grid, orders });
+  }
   for (const d of dwarfs) {
     updateDwarfBrain(d, { grid, orders, stock }, dt);
     updateDwarf(d, dt);

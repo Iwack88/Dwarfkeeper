@@ -1,5 +1,5 @@
 import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, TILE_TYPES } from './config.js';
-import { findPath, isWalkable } from './pathfinding.js';
+import { findPath, isWalkable, distanceMap } from './pathfinding.js';
 import { getTile, dig } from './grid.js';
 
 let nextId = 1;
@@ -19,7 +19,6 @@ export function createDwarf(role, tileX, tileY) {
     ...DWARF_BASE_STATS,
     status: 'ready',
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
-    thinkTimer: 0,
     path: [],
   };
 }
@@ -88,19 +87,39 @@ export function setDigOrdersInRect(grid, orders, rect) {
 
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-function findDigAssignment(grid, dwarf, orders) {
-  const start = dwarfTile(dwarf);
-  let best = null;
-  for (const order of orders.values()) {
-    if (order.assignee) continue;
-    for (const [dx, dy] of NEIGHBORS) {
-      const stand = { x: order.x + dx, y: order.y + dy };
-      if (!isWalkable(grid, stand.x, stand.y)) continue;
-      const path = findPath(grid, start, stand);
-      if (path && (!best || path.length < best.path.length)) best = { order, stand, path };
+// Zentrale Zuweisung: Für jeden Auftrag bekommt immer der nächstgelegene Zwerg den Zuschlag,
+// der alle Kriterien erfüllt (Status bereit, Fähigkeit dig, Ziel erreichbar).
+export function assignTasks(dwarfs, ctx) {
+  const { grid, orders } = ctx;
+  const free = [...orders.values()].filter((o) => !o.assignee);
+  const candidates = dwarfs.filter((d) => d.status === 'ready' && canDo(d, 'dig'));
+  if (!free.length || !candidates.length) return;
+
+  const pairs = [];
+  for (const dwarf of candidates) {
+    const t = dwarfTile(dwarf);
+    const dist = distanceMap(grid, t);
+    for (const order of free) {
+      let best = null;
+      for (const [dx, dy] of NEIGHBORS) {
+        const stand = { x: order.x + dx, y: order.y + dy };
+        if (!isWalkable(grid, stand.x, stand.y)) continue;
+        const d = dist[stand.y * grid.size + stand.x];
+        if (d >= 0 && (!best || d < best.d)) best = { stand, d };
+      }
+      if (best) pairs.push({ dwarf, order, stand: best.stand, d: best.d });
     }
   }
-  return best;
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, order, stand } of pairs) {
+    if (order.assignee || dwarf.status !== 'ready') continue;
+    const path = findPath(grid, dwarfTile(dwarf), stand);
+    if (!path) continue;
+    order.assignee = dwarf.id;
+    dwarf.task = { type: 'dig', order, stand, phase: 'moving' };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
 }
 
 function setReady(dwarf) {
@@ -109,21 +128,9 @@ function setReady(dwarf) {
   dwarf.status = 'ready';
 }
 
-// ctx: { grid, orders, stock }. Zwerge sind nicht steuerbar, sie wählen Aufgaben selbst.
+// ctx: { grid, orders, stock }. Zwerge sind nicht steuerbar; Aufgaben kommen von assignTasks.
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock } = ctx;
-  if (dwarf.status === 'ready') {
-    dwarf.thinkTimer -= dt;
-    if (dwarf.thinkTimer > 0 || !canDo(dwarf, 'dig')) return;
-    dwarf.thinkTimer = 0.5;
-    const job = findDigAssignment(grid, dwarf, orders);
-    if (!job) return;
-    job.order.assignee = dwarf.id;
-    dwarf.task = { type: 'dig', order: job.order, stand: job.stand, phase: 'moving' };
-    dwarf.path = job.path;
-    dwarf.status = 'working';
-    return;
-  }
   const task = dwarf.task;
   if (dwarf.status !== 'working' || task?.type !== 'dig') return;
   if (!task.order) {

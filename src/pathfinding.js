@@ -51,3 +51,24 @@ export function findPath(grid, from, to) {
   }
   return null;
 }
+
+// BFS-Distanzen (in Schritten) von from zu allen erreichbaren Tiles; -1 = nicht erreichbar
+export function distanceMap(grid, from) {
+  const n = grid.size;
+  const dist = new Int32Array(n * n).fill(-1);
+  const queue = [from.y * n + from.x];
+  dist[queue[0]] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const k = queue[i];
+    const x = k % n;
+    const y = Math.floor(k / n);
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!isWalkable(grid, nx, ny) || dist[ny * n + nx] !== -1) continue;
+      dist[ny * n + nx] = dist[k] + 1;
+      queue.push(ny * n + nx);
+    }
+  }
+  return dist;
+}
