@@ -1,6 +1,6 @@
 import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES } from './config.js';
 import { findPath, isWalkable, distanceMap } from './pathfinding.js';
-import { getTile, dig, claim } from './grid.js';
+import { getTile, dig, claim, canClaim } from './grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -61,6 +61,7 @@ export const ORDER_TYPES = {
     color: '#ffd34d',
     verb: 'abzubauen',
     activity: 'gräbt',
+    valid: (tile) => TILE_TYPES[tile.type].kind === 'minable',
     duration: (tile) => TILE_TYPES[tile.type].digTime / DIGGER_DIG_SPEED,
   },
   claim: {
@@ -70,6 +71,7 @@ export const ORDER_TYPES = {
     color: '#6fd36f',
     verb: 'zu erobern',
     activity: 'erobert',
+    valid: (tile) => canClaim(tile),
     duration: () => CLAIM_TIME,
   },
 };
@@ -229,7 +231,7 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   const { order } = task;
   const tile = getTile(grid, order.x, order.y);
   const stillOrdered = orders.get(orderKey(grid, order.x, order.y)) === order;
-  if (!stillOrdered || orderTypeFor(tile) !== order.type) {
+  if (!stillOrdered || !tile || !ORDER_TYPES[order.type].valid(tile)) {
     // Auftrag abgebrochen: aktuellen Schritt beenden, dann wieder bereit
     dwarf.path = dwarf.path.slice(0, 1);
     order.assignee = null;
