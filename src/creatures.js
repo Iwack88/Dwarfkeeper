@@ -1,6 +1,6 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, TILE_TYPES } from './config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES } from './config.js';
 import { findPath, isWalkable, distanceMap } from './pathfinding.js';
-import { getTile, dig } from './grid.js';
+import { getTile, dig, claim } from './grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -51,59 +51,101 @@ export function updateDwarf(dwarf, dt) {
   }
 }
 
-// Abbau-Aufträge: Map von Tile-Key -> { x, y, assignee, progress }
+// Aufträge: Map von Tile-Key -> { x, y, type, assignee, progress }
+// stand: 'adjacent' = Zwerg steht neben dem Ziel, 'self' = Zwerg steht auf dem Ziel
+export const ORDER_TYPES = {
+  dig: {
+    ability: 'dig',
+    stand: 'adjacent',
+    icon: '⛏️',
+    color: '#ffd34d',
+    verb: 'abzubauen',
+    activity: 'gräbt',
+    duration: (tile) => TILE_TYPES[tile.type].digTime / DIGGER_DIG_SPEED,
+  },
+  claim: {
+    ability: 'claim',
+    stand: 'self',
+    icon: '🚩',
+    color: '#6fd36f',
+    verb: 'zu erobern',
+    activity: 'erobert',
+    duration: () => CLAIM_TIME,
+  },
+};
+
 export const orderKey = (grid, x, y) => y * grid.size + x;
 
-export function toggleDigOrder(grid, orders, x, y) {
-  const tile = getTile(grid, x, y);
+// Welcher Auftrag ist auf diesem Tile möglich?
+export function orderTypeFor(tile) {
+  if (!tile) return null;
+  const kind = TILE_TYPES[tile.type].kind;
+  if (kind === 'minable') return 'dig';
+  if (kind === 'empty') return 'claim';
+  return null;
+}
+
+export function orderDuration(grid, order) {
+  return ORDER_TYPES[order.type].duration(getTile(grid, order.x, order.y));
+}
+
+const newOrder = (x, y, type) => ({ x, y, type, assignee: null, progress: 0 });
+
+// Liefert true, wenn ein Auftrag neu angelegt wurde
+export function toggleOrder(grid, orders, x, y) {
   const key = orderKey(grid, x, y);
   if (orders.has(key)) {
     orders.delete(key);
     return false;
   }
-  if (!tile || TILE_TYPES[tile.type].kind !== 'minable') return false;
-  orders.set(key, { x, y, assignee: null, progress: 0 });
+  const type = orderTypeFor(getTile(grid, x, y));
+  if (!type) return false;
+  orders.set(key, newOrder(x, y, type));
   return true;
 }
 
-// Markiert alle abbaubaren Tiles im Rechteck; sind schon alle markiert, werden die Markierungen entfernt
-export function setDigOrdersInRect(grid, orders, rect) {
-  const minable = [];
+// Markiert alle möglichen Tiles im Rechteck; sind schon alle markiert, werden die Markierungen entfernt
+export function setOrdersInRect(grid, orders, rect) {
+  const targets = [];
   for (let y = rect.y0; y <= rect.y1; y++) {
     for (let x = rect.x0; x <= rect.x1; x++) {
-      const tile = getTile(grid, x, y);
-      if (tile && TILE_TYPES[tile.type].kind === 'minable') minable.push({ x, y });
+      const type = orderTypeFor(getTile(grid, x, y));
+      if (type) targets.push({ x, y, type });
     }
   }
-  if (!minable.length) return { added: 0, removed: 0 };
-  const missing = minable.filter((c) => !orders.has(orderKey(grid, c.x, c.y)));
+  if (!targets.length) return { added: 0, removed: 0 };
+  const missing = targets.filter((c) => !orders.has(orderKey(grid, c.x, c.y)));
   if (missing.length) {
-    for (const c of missing) orders.set(orderKey(grid, c.x, c.y), { x: c.x, y: c.y, assignee: null, progress: 0 });
+    for (const c of missing) orders.set(orderKey(grid, c.x, c.y), newOrder(c.x, c.y, c.type));
     return { added: missing.length, removed: 0 };
   }
-  for (const c of minable) orders.delete(orderKey(grid, c.x, c.y));
-  return { added: 0, removed: minable.length };
+  for (const c of targets) orders.delete(orderKey(grid, c.x, c.y));
+  return { added: 0, removed: targets.length };
 }
 
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+function standTiles(grid, order) {
+  if (ORDER_TYPES[order.type].stand === 'self') return [{ x: order.x, y: order.y }];
+  return NEIGHBORS.map(([dx, dy]) => ({ x: order.x + dx, y: order.y + dy })).filter((c) => isWalkable(grid, c.x, c.y));
+}
+
 // Zentrale Zuweisung: Für jeden Auftrag bekommt immer der nächstgelegene Zwerg den Zuschlag,
-// der alle Kriterien erfüllt (Status bereit, Fähigkeit dig, Ziel erreichbar).
+// der alle Kriterien erfüllt (Status bereit, passende Fähigkeit, Ziel erreichbar).
 export function assignTasks(dwarfs, ctx) {
   const { grid, orders } = ctx;
   const free = [...orders.values()].filter((o) => !o.assignee);
-  const candidates = dwarfs.filter((d) => d.status === 'ready' && canDo(d, 'dig'));
+  const candidates = dwarfs.filter((d) => d.status === 'ready');
   if (!free.length || !candidates.length) return;
 
   const pairs = [];
   for (const dwarf of candidates) {
-    const t = dwarfTile(dwarf);
-    const dist = distanceMap(grid, t);
-    for (const order of free) {
+    const mine = free.filter((o) => canDo(dwarf, ORDER_TYPES[o.type].ability));
+    if (!mine.length) continue;
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const order of mine) {
       let best = null;
-      for (const [dx, dy] of NEIGHBORS) {
-        const stand = { x: order.x + dx, y: order.y + dy };
-        if (!isWalkable(grid, stand.x, stand.y)) continue;
+      for (const stand of standTiles(grid, order)) {
         const d = dist[stand.y * grid.size + stand.x];
         if (d >= 0 && (!best || d < best.d)) best = { stand, d };
       }
@@ -116,7 +158,7 @@ export function assignTasks(dwarfs, ctx) {
     const path = findPath(grid, dwarfTile(dwarf), stand);
     if (!path) continue;
     order.assignee = dwarf.id;
-    dwarf.task = { type: 'dig', order, stand, phase: 'moving' };
+    dwarf.task = { type: order.type, order, stand, phase: 'moving' };
     dwarf.path = path;
     dwarf.status = 'working';
   }
@@ -132,7 +174,7 @@ function setReady(dwarf) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock } = ctx;
   const task = dwarf.task;
-  if (dwarf.status !== 'working' || task?.type !== 'dig') return;
+  if (dwarf.status !== 'working' || !task) return;
   if (!task.order) {
     if (!dwarf.path.length) setReady(dwarf);
     return;
@@ -140,7 +182,7 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   const { order } = task;
   const tile = getTile(grid, order.x, order.y);
   const stillOrdered = orders.get(orderKey(grid, order.x, order.y)) === order;
-  if (!stillOrdered || !tile || TILE_TYPES[tile.type].kind !== 'minable') {
+  if (!stillOrdered || orderTypeFor(tile) !== order.type) {
     // Auftrag abgebrochen: aktuellen Schritt beenden, dann wieder bereit
     dwarf.path = dwarf.path.slice(0, 1);
     order.assignee = null;
@@ -148,29 +190,29 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
     if (!dwarf.path.length) setReady(dwarf);
     return;
   }
-  if (task.phase === 'moving' && !dwarf.path.length) task.phase = 'digging';
-  if (task.phase === 'digging') {
-    order.progress += dt * DIGGER_DIG_SPEED;
-    if (order.progress >= TILE_TYPES[tile.type].digTime) {
-      const resource = dig(tile);
-      if (resource) stock[resource] = (stock[resource] ?? 0) + 1;
-      orders.delete(orderKey(grid, order.x, order.y));
-      setReady(dwarf);
-    }
+  if (task.phase === 'moving' && !dwarf.path.length) task.phase = 'working';
+  if (task.phase !== 'working') return;
+  order.progress += dt;
+  if (order.progress < orderDuration(grid, order)) return;
+  if (order.type === 'dig') {
+    const resource = dig(tile);
+    if (resource) stock[resource] = (stock[resource] ?? 0) + 1;
+  } else {
+    claim(tile);
   }
+  orders.delete(orderKey(grid, order.x, order.y));
+  setReady(dwarf);
 }
 
 export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
   if (dwarf.status === 'ready') return `${status}: wartet auf Aufgabe`;
-  if (task?.type === 'dig') {
-    const o = task.order;
-    if (!o) return `${status}: Auftrag beendet`;
-    const name = TILE_TYPES[getTile(grid, o.x, o.y).type].name;
-    if (task.phase === 'moving') return `${status}: geht zu ${task.stand.x}/${task.stand.y}, um ${name} (${o.x}/${o.y}) abzubauen`;
-    const pct = Math.floor((o.progress / TILE_TYPES[getTile(grid, o.x, o.y).type].digTime) * 100);
-    return `${status}: gräbt ${name} (${o.x}/${o.y}) ${pct}%`;
-  }
-  return status;
+  const o = task?.order;
+  if (!o) return task ? `${status}: Auftrag beendet` : status;
+  const def = ORDER_TYPES[o.type];
+  const name = TILE_TYPES[getTile(grid, o.x, o.y).type].name;
+  if (task.phase === 'moving') return `${status}: geht zu ${task.stand.x}/${task.stand.y}, um ${name} (${o.x}/${o.y}) ${def.verb}`;
+  const pct = Math.floor((o.progress / orderDuration(grid, o)) * 100);
+  return `${status}: ${def.activity} ${name} (${o.x}/${o.y}) ${pct}%`;
 }

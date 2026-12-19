@@ -27,7 +27,7 @@ export const TILE_TYPES = {
   mithril: { name: 'Mithril', color: '#5cc8d8', kind: 'minable', digTime: 120, resource: 'mithril' },
   diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 420, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
-  claimed: { name: 'Erobert', color: '#9a8a70', kind: 'claimed' },
+  claimed: { name: 'Erobert (Holzboden)', color: '#a0703a', kind: 'claimed' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
@@ -47,7 +47,7 @@ export const WALKABLE_KINDS = ['empty', 'claimed', 'room'];
 
 // Rollen sind datengetrieben; abilities legt fest, wer was darf (z.B. nur Digger können graben)
 export const DWARF_ROLES = {
-  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig'] },
+  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim'] },
 };
 
 export const DWARF_BASE_STATS = {
@@ -79,3 +79,7 @@ export const DWARF_STATUS = {
 };
 
 export const RESOURCE_ICONS = { gold: '🪙', mushroom: '🍄', coal: '⚫', iron: '🔩', mithril: '💠', diamond: '💎' };
+
+// Dauer des Eroberns eines leeren Tiles in Sekunden
+export const CLAIM_TIME = 5;
+export const WALL_COLOR = '#8a8a92';

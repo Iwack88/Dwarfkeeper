@@ -1,6 +1,6 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS } from './config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR } from './config.js';
 import { createGrid, getTile } from './grid.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleDigOrder, setDigOrdersInRect, describeActivity } from './creatures.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from './creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -74,6 +74,7 @@ function draw() {
     }
     ctx.stroke();
   }
+  drawClaimed(t, x0, y0, x1, y1);
   drawOrders(t);
   drawDwarfs(t);
   if (areaRect) {
@@ -91,25 +92,76 @@ function draw() {
   }
 }
 
+const isClaimed = (x, y) => {
+  const tile = getTile(grid, x, y);
+  return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
+};
+
+// Holzboden mit Steinmauer an allen Seiten, die nicht an ein eroberte Nachbar-Tile grenzen.
+// Ecken: außen (zwei Mauern treffen sich) und innen (beide Nachbarn erobert, Diagonale nicht).
+function drawClaimed(t, x0, y0, x1, y1) {
+  const w = Math.max(2, t * 0.16);
+  const wall = [];
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (!isClaimed(x, y)) continue;
+      const px = cam.x + x * t;
+      const py = cam.y + y * t;
+      ctx.fillStyle = TILE_TYPES.claimed.color;
+      ctx.fillRect(px, py, t + 0.5, t + 0.5);
+      if (t >= 14) {
+        ctx.strokeStyle = 'rgba(60, 35, 10, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 1; i < 4; i++) {
+          ctx.moveTo(px, py + (t * i) / 4);
+          ctx.lineTo(px + t, py + (t * i) / 4);
+        }
+        ctx.stroke();
+      }
+      const n = isClaimed(x, y - 1);
+      const e = isClaimed(x + 1, y);
+      const s = isClaimed(x, y + 1);
+      const wst = isClaimed(x - 1, y);
+      if (!(n && e && s && wst && isClaimed(x - 1, y - 1) && isClaimed(x + 1, y - 1) && isClaimed(x - 1, y + 1) && isClaimed(x + 1, y + 1))) {
+        wall.push({ px, py, n, e, s, w: wst, x, y });
+      }
+    }
+  }
+  ctx.fillStyle = WALL_COLOR;
+  for (const c of wall) {
+    const { px, py } = c;
+    if (!c.n) ctx.fillRect(px, py, t, w);
+    if (!c.s) ctx.fillRect(px, py + t - w, t, w);
+    if (!c.w) ctx.fillRect(px, py, w, t);
+    if (!c.e) ctx.fillRect(px + t - w, py, w, t);
+    // Innenecken: beide Nachbarn erobert, aber Diagonale nicht
+    if (c.n && c.w && !isClaimed(c.x - 1, c.y - 1)) ctx.fillRect(px, py, w, w);
+    if (c.n && c.e && !isClaimed(c.x + 1, c.y - 1)) ctx.fillRect(px + t - w, py, w, w);
+    if (c.s && c.w && !isClaimed(c.x - 1, c.y + 1)) ctx.fillRect(px, py + t - w, w, w);
+    if (c.s && c.e && !isClaimed(c.x + 1, c.y + 1)) ctx.fillRect(px + t - w, py + t - w, w, w);
+  }
+}
+
 function drawOrders(t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const o of orders.values()) {
     const px = cam.x + o.x * t;
     const py = cam.y + o.y * t;
-    ctx.strokeStyle = '#ffd34d';
+    const def = ORDER_TYPES[o.type];
+    ctx.strokeStyle = def.color;
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(px + 2, py + 2, t - 4, t - 4);
     ctx.setLineDash([]);
     if (t >= 16) {
       ctx.font = `${t * 0.45}px sans-serif`;
-      ctx.fillText('⛏️', px + t / 2, py + t / 2);
+      ctx.fillText(def.icon, px + t / 2, py + t / 2);
     }
     if (o.progress > 0) {
-      const digTime = TILE_TYPES[grid.tiles[o.y][o.x].type].digTime;
       ctx.fillStyle = '#4caf50';
-      ctx.fillRect(px + 2, py + t - 6, (t - 4) * Math.min(1, o.progress / digTime), 4);
+      ctx.fillRect(px + 2, py + t - 6, (t - 4) * Math.min(1, o.progress / orderDuration(grid, o)), 4);
     }
   }
 }
@@ -269,10 +321,10 @@ function rectOf(a, b) {
 function onAreaSelected(rect) {
   selectedDwarf = null;
   selected = null;
-  const { added, removed } = setDigOrdersInRect(grid, orders, rect);
-  if (added) info.textContent = `${added} Felder zum Abbau markiert`;
-  else if (removed) info.textContent = `${removed} Abbau-Markierungen entfernt`;
-  else info.textContent = 'Keine abbaubaren Felder im Bereich';
+  const { added, removed } = setOrdersInRect(grid, orders, rect);
+  if (added) info.textContent = `${added} Aufträge markiert`;
+  else if (removed) info.textContent = `${removed} Markierungen entfernt`;
+  else info.textContent = 'Keine passenden Felder im Bereich';
 }
 
 function selectAt(sx, sy) {
@@ -291,9 +343,9 @@ function selectAt(sx, sy) {
     info.textContent = 'Tippe auf ein Feld';
     return;
   }
-  const marked = toggleDigOrder(grid, orders, x, y);
+  const marked = toggleOrder(grid, orders, x, y);
   const name = TILE_TYPES[tile.type].name;
-  info.textContent = `Feld ${x}/${y}: ${name}${marked ? ' – Abbau markiert' : ''}`;
+  info.textContent = `Feld ${x}/${y}: ${name}${marked ? ' – Auftrag markiert' : ''}`;
 }
 
 window.addEventListener('resize', () => {
