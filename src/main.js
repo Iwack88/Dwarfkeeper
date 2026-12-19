@@ -1,5 +1,5 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from './config.js';
-import { createGrid, getTile } from './grid.js';
+import { createGrid, getTile, getRoom, canDig } from './grid.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from './creatures.js';
 
 const canvas = document.getElementById('game');
@@ -10,7 +10,9 @@ const grid = createGrid();
 const cam = { x: 0, y: 0, zoom: 1 };
 let selected = null;
 let selectedDwarf = null;
-let selectMode = false; // true: 1-Finger-Ziehen wählt ein Rechteck statt die Karte zu bewegen
+let selectedRoomSeed = null; // Tile eines ausgewählten Raums
+const LONG_PRESS_MS = 400;
+let pressTimer = null;
 let areaStart = null;
 let areaRect = null;
 const orders = new Map();
@@ -79,6 +81,7 @@ function draw() {
   }
   drawClaimed(t, x0, y0, x1, y1);
   drawOrders(t);
+  drawRoomOutline(t);
   drawItems(t);
   drawDwarfs(t);
   if (areaRect) {
@@ -215,6 +218,34 @@ function drawOrders(t) {
   }
 }
 
+function roomInfo(room) {
+  const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
+  return `${ROOMS[room.type].name} · ${room.tiles.length} Felder · ${parts.join('  ')}`;
+}
+
+// Farbige Linie um alle zusammenhängenden Tiles des ausgewählten Raums
+function drawRoomOutline(t) {
+  if (!selectedRoomSeed) return;
+  const room = getRoom(grid, selectedRoomSeed.x, selectedRoomSeed.y);
+  if (!room) {
+    selectedRoomSeed = null;
+    return;
+  }
+  const has = (x, y) => room.keys.has(y * grid.size + x);
+  ctx.strokeStyle = ROOMS[room.type].color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (const { x, y } of room.tiles) {
+    const px = cam.x + x * t;
+    const py = cam.y + y * t;
+    if (!has(x, y - 1)) { ctx.moveTo(px, py); ctx.lineTo(px + t, py); }
+    if (!has(x, y + 1)) { ctx.moveTo(px, py + t); ctx.lineTo(px + t, py + t); }
+    if (!has(x - 1, y)) { ctx.moveTo(px, py); ctx.lineTo(px, py + t); }
+    if (!has(x + 1, y)) { ctx.moveTo(px + t, py); ctx.lineTo(px + t, py + t); }
+  }
+  ctx.stroke();
+}
+
 function drawItems(t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -274,6 +305,10 @@ function loop(now) {
     updateDwarf(d, dt);
   }
   if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);
+  else if (selectedRoomSeed) {
+    const room = getRoom(grid, selectedRoomSeed.x, selectedRoomSeed.y);
+    if (room) info.textContent = roomInfo(room);
+  }
   stockEl.textContent = stockText();
   draw();
   requestAnimationFrame(loop);
@@ -288,12 +323,21 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   dragDist = 0;
-  if (pointers.size === 1 && selectMode) {
-    const c = clampTile(screenToTile(e.clientX, e.clientY));
-    areaStart = c;
-    areaRect = rectOf(c, c);
+  clearTimeout(pressTimer);
+  if (pointers.size === 1) {
+    // Langes Drücken auf ein abbaubares Tile startet die Bereichsauswahl
+    const { clientX, clientY } = e;
+    pressTimer = setTimeout(() => {
+      if (pointers.size !== 1 || dragDist >= 8) return;
+      const c = screenToTile(clientX, clientY);
+      if (!canDig(getTile(grid, c.x, c.y) ?? { type: 'bedrock' })) return;
+      areaStart = c;
+      areaRect = rectOf(c, c);
+      navigator.vibrate?.(20);
+    }, LONG_PRESS_MS);
   }
   if (pointers.size === 2) {
+    clearTimeout(pressTimer);
     areaStart = null;
     areaRect = null;
     pinchStart = pinchState();
@@ -309,6 +353,7 @@ canvas.addEventListener('pointermove', (e) => {
   p.y = e.clientY;
   if (pointers.size === 1) {
     dragDist += Math.abs(dx) + Math.abs(dy);
+    if (dragDist >= 8 && !areaStart) clearTimeout(pressTimer);
     if (areaStart) {
       areaRect = rectOf(areaStart, clampTile(screenToTile(e.clientX, e.clientY)));
     } else {
@@ -332,12 +377,13 @@ function endPointer(e) {
   const wasSingle = pointers.size === 1;
   pointers.delete(e.pointerId);
   pinchStart = null;
+  clearTimeout(pressTimer);
   const rect = areaRect;
   areaStart = null;
   areaRect = null;
   if (e.type !== 'pointerup' || !wasSingle) return;
-  if (dragDist < 8) selectAt(e.clientX, e.clientY);
-  else if (rect) onAreaSelected(rect);
+  if (rect) onAreaSelected(rect);
+  else if (dragDist < 8) selectAt(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -379,6 +425,7 @@ function rectOf(a, b) {
 
 // Zentrale Stelle für Bereichsauswahl; später hier weitere Modi (z.B. Bauen) ergänzen
 function onAreaSelected(rect) {
+  selectedRoomSeed = null;
   selectedDwarf = null;
   selected = null;
   const { added, removed } = setOrdersInRect(grid, orders, rect);
@@ -392,21 +439,23 @@ function selectAt(sx, sy) {
   const tile = getTile(grid, x, y);
   const hit = dwarfs.find((d) => { const dt = dwarfTile(d); return dt.x === x && dt.y === y; });
   if (hit) {
+    selectedRoomSeed = null;
     selectedDwarf = hit;
     selected = null;
     info.textContent = dwarfInfo(hit);
     return;
   }
   selectedDwarf = null;
-  selected = tile ? { x, y } : null;
+  selectedRoomSeed = getRoom(grid, x, y) ? { x, y } : null;
+  selected = tile && !selectedRoomSeed ? { x, y } : null;
+  if (selectedRoomSeed) return;
   if (!tile) {
     info.textContent = 'Tippe auf ein Feld';
     return;
   }
   const marked = toggleOrder(grid, orders, x, y);
   const name = TILE_TYPES[tile.type].name;
-  const stored = tile.stored ? ` – Gold ${tile.stored.gold ?? 0}/${ROOMS.treasury.capacity.gold}` : '';
-  info.textContent = `Feld ${x}/${y}: ${name}${stored}${marked ? ' – Auftrag markiert' : ''}`;
+  info.textContent = `Feld ${x}/${y}: ${name}${marked ? ' – Auftrag markiert' : ''}`;
 }
 
 window.addEventListener('resize', () => {
@@ -422,13 +471,6 @@ resize();
 requestAnimationFrame(loop);
 
 // UI: Auswahl-Modus und Kreaturen-Übersicht
-const btnSelect = document.getElementById('btn-select');
-btnSelect.addEventListener('click', () => {
-  selectMode = !selectMode;
-  btnSelect.classList.toggle('active', selectMode);
-  btnSelect.setAttribute('aria-pressed', String(selectMode));
-});
-
 const panel = document.getElementById('creatures');
 const list = document.getElementById('creatures-list');
 let panelTimer = null;
@@ -473,6 +515,7 @@ function closeCreatures() {
 }
 
 function focusDwarf(d) {
+  selectedRoomSeed = null;
   selectedDwarf = d;
   selected = null;
   cam.zoom = Math.max(cam.zoom, 1);

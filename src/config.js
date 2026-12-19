@@ -93,6 +93,6 @@ export const GOLD_CLUSTER_MAX = 15;
 
 // Räume: Kapazität pro Tile und Ressource
 export const ROOMS = {
-  treasury: { name: 'Schatzkammer', capacity: { gold: 100 } },
+  treasury: { name: 'Schatzkammer', color: '#ffd34d', capacity: { gold: 10 } }, // Kapazität pro Tile
 };
 export const TREASURY_SIZE = 4;

@@ -110,3 +110,35 @@ export function freeCapacity(tile, resource) {
 export function storageRoomFor(resource) {
   return RESOURCES[resource]?.room ?? null;
 }
+
+// Zusammenhängende Tiles desselben Raumtyps bilden einen Raum (4er-Nachbarschaft)
+export function getRoom(grid, x, y) {
+  const first = getTile(grid, x, y);
+  if (!first || TILE_TYPES[first.type].kind !== 'room') return null;
+  const roomType = TILE_TYPES[first.type].room;
+  const keys = new Set([y * grid.size + x]);
+  const tiles = [];
+  const queue = [{ x, y }];
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    tiles.push(c);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = c.x + dx;
+      const ny = c.y + dy;
+      const t = getTile(grid, nx, ny);
+      if (!t || keys.has(ny * grid.size + nx) || TILE_TYPES[t.type].room !== roomType) continue;
+      keys.add(ny * grid.size + nx);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  const capacity = {};
+  const stored = {};
+  for (const c of tiles) {
+    const tile = grid.tiles[c.y][c.x];
+    for (const [res, cap] of Object.entries(ROOMS[roomType].capacity)) {
+      capacity[res] = (capacity[res] ?? 0) + cap;
+      stored[res] = (stored[res] ?? 0) + (tile.stored?.[res] ?? 0);
+    }
+  }
+  return { type: roomType, tiles, keys, capacity, stored };
+}
