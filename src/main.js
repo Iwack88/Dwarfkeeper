@@ -1,6 +1,6 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS } from './config.js';
 import { createGrid, getTile } from './grid.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, toggleDigOrder, describeActivity } from './creatures.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, toggleDigOrder, setDigOrdersInRect, describeActivity } from './creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -10,6 +10,9 @@ const grid = createGrid();
 const cam = { x: 0, y: 0, zoom: 1 };
 let selected = null;
 let selectedDwarf = null;
+let selectMode = false; // true: 1-Finger-Ziehen wählt ein Rechteck statt die Karte zu bewegen
+let areaStart = null;
+let areaRect = null;
 const orders = new Map();
 const stock = {};
 const stockEl = document.getElementById('stock');
@@ -73,6 +76,14 @@ function draw() {
   }
   drawOrders(t);
   drawDwarfs(t);
+  if (areaRect) {
+    const r = areaRect;
+    ctx.fillStyle = 'rgba(255, 211, 77, 0.25)';
+    ctx.fillRect(cam.x + r.x0 * t, cam.y + r.y0 * t, (r.x1 - r.x0 + 1) * t, (r.y1 - r.y0 + 1) * t);
+    ctx.strokeStyle = '#ffd34d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cam.x + r.x0 * t, cam.y + r.y0 * t, (r.x1 - r.x0 + 1) * t, (r.y1 - r.y0 + 1) * t);
+  }
   if (selected) {
     ctx.strokeStyle = '#ffd34d';
     ctx.lineWidth = 3;
@@ -159,7 +170,16 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   dragDist = 0;
-  if (pointers.size === 2) pinchStart = pinchState();
+  if (pointers.size === 1 && selectMode) {
+    const c = clampTile(screenToTile(e.clientX, e.clientY));
+    areaStart = c;
+    areaRect = rectOf(c, c);
+  }
+  if (pointers.size === 2) {
+    areaStart = null;
+    areaRect = null;
+    pinchStart = pinchState();
+  }
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -171,8 +191,12 @@ canvas.addEventListener('pointermove', (e) => {
   p.y = e.clientY;
   if (pointers.size === 1) {
     dragDist += Math.abs(dx) + Math.abs(dy);
-    cam.x += dx;
-    cam.y += dy;
+    if (areaStart) {
+      areaRect = rectOf(areaStart, clampTile(screenToTile(e.clientX, e.clientY)));
+    } else {
+      cam.x += dx;
+      cam.y += dy;
+    }
   } else if (pointers.size === 2 && pinchStart) {
     const s = pinchState();
     const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinchStart.zoom * (s.dist / pinchStart.dist)));
@@ -190,7 +214,12 @@ function endPointer(e) {
   const wasSingle = pointers.size === 1;
   pointers.delete(e.pointerId);
   pinchStart = null;
-  if (e.type === 'pointerup' && wasSingle && dragDist < 8) selectAt(e.clientX, e.clientY);
+  const rect = areaRect;
+  areaStart = null;
+  areaRect = null;
+  if (e.type !== 'pointerup' || !wasSingle) return;
+  if (dragDist < 8) selectAt(e.clientX, e.clientY);
+  else if (rect) onAreaSelected(rect);
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -220,6 +249,24 @@ function pinchState() {
     wx: (cx - cam.x) / t,
     wy: (cy - cam.y) / t,
   };
+}
+
+function clampTile(c) {
+  return { x: Math.min(grid.size - 1, Math.max(0, c.x)), y: Math.min(grid.size - 1, Math.max(0, c.y)) };
+}
+
+function rectOf(a, b) {
+  return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+}
+
+// Zentrale Stelle für Bereichsauswahl; später hier weitere Modi (z.B. Bauen) ergänzen
+function onAreaSelected(rect) {
+  selectedDwarf = null;
+  selected = null;
+  const { added, removed } = setDigOrdersInRect(grid, orders, rect);
+  if (added) info.textContent = `${added} Felder zum Abbau markiert`;
+  else if (removed) info.textContent = `${removed} Abbau-Markierungen entfernt`;
+  else info.textContent = 'Keine abbaubaren Felder im Bereich';
 }
 
 function selectAt(sx, sy) {
@@ -254,3 +301,72 @@ cam.y = window.innerHeight / 2 - (baseStart + BASE_SIZE / 2) * tilePx();
 clampCamera();
 resize();
 requestAnimationFrame(loop);
+
+// UI: Auswahl-Modus und Kreaturen-Übersicht
+const btnSelect = document.getElementById('btn-select');
+btnSelect.addEventListener('click', () => {
+  selectMode = !selectMode;
+  btnSelect.classList.toggle('active', selectMode);
+  btnSelect.setAttribute('aria-pressed', String(selectMode));
+});
+
+const panel = document.getElementById('creatures');
+const list = document.getElementById('creatures-list');
+let panelTimer = null;
+
+const smalls = new Map();
+
+function renderCreatures() {
+  list.replaceChildren();
+  smalls.clear();
+  for (const [roleId, role] of Object.entries(DWARF_ROLES)) {
+    const members = dwarfs.filter((d) => d.role === roleId);
+    const title = document.createElement('div');
+    title.className = 'cat-title';
+    title.textContent = `${role.icon} ${role.name} (${members.length})`;
+    list.append(title);
+    for (const d of members) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'creature';
+      const text = document.createElement('span');
+      text.textContent = `${d.icon} ${d.name}`;
+      const small = document.createElement('small');
+      smalls.set(d, small);
+      text.append(small);
+      b.append(text);
+      b.addEventListener('click', () => focusDwarf(d));
+      list.append(b);
+    }
+  }
+}
+
+// Nur Texte aktualisieren, damit Buttons beim Antippen nicht neu aufgebaut werden
+function refreshCreatures() {
+  for (const [d, el] of smalls) {
+    el.textContent = `${DWARF_STATUS[d.status].icon} ${describeActivity(d, grid)} · HP ${d.hp}/${d.maxHp}`;
+  }
+}
+
+function closeCreatures() {
+  panel.hidden = true;
+  clearInterval(panelTimer);
+}
+
+function focusDwarf(d) {
+  selectedDwarf = d;
+  selected = null;
+  cam.zoom = Math.max(cam.zoom, 1);
+  cam.x = window.innerWidth / 2 - d.x * tilePx();
+  cam.y = window.innerHeight / 2 - d.y * tilePx();
+  clampCamera();
+  closeCreatures();
+}
+
+document.getElementById('btn-creatures').addEventListener('click', () => {
+  renderCreatures();
+  refreshCreatures();
+  panel.hidden = false;
+  panelTimer = setInterval(refreshCreatures, 500);
+});
+document.getElementById('creatures-close').addEventListener('click', closeCreatures);

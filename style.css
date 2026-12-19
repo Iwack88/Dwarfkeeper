@@ -36,3 +36,69 @@ html, body {
   margin-bottom: 4px;
   opacity: 0.85;
 }
+
+#buttons {
+  position: fixed;
+  right: 10px;
+  top: calc(10px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+button {
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(40, 40, 48, 0.9);
+  border: 1px solid #666;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+button.active {
+  background: #b8860b;
+  border-color: #ffd34d;
+}
+
+#creatures {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 24, 0.96);
+  color: #fff;
+  overflow-y: auto;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 12px;
+  box-sizing: border-box;
+}
+
+#creatures[hidden] {
+  display: none;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.cat-title {
+  margin: 14px 0 6px;
+  font-weight: bold;
+  color: #ffd34d;
+}
+
+.creature {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  margin-bottom: 6px;
+}
+
+.creature small {
+  display: block;
+  opacity: 0.75;
+}

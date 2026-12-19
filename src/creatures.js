@@ -67,6 +67,25 @@ export function toggleDigOrder(grid, orders, x, y) {
   return true;
 }
 
+// Markiert alle abbaubaren Tiles im Rechteck; sind schon alle markiert, werden die Markierungen entfernt
+export function setDigOrdersInRect(grid, orders, rect) {
+  const minable = [];
+  for (let y = rect.y0; y <= rect.y1; y++) {
+    for (let x = rect.x0; x <= rect.x1; x++) {
+      const tile = getTile(grid, x, y);
+      if (tile && TILE_TYPES[tile.type].kind === 'minable') minable.push({ x, y });
+    }
+  }
+  if (!minable.length) return { added: 0, removed: 0 };
+  const missing = minable.filter((c) => !orders.has(orderKey(grid, c.x, c.y)));
+  if (missing.length) {
+    for (const c of missing) orders.set(orderKey(grid, c.x, c.y), { x: c.x, y: c.y, assignee: null, progress: 0 });
+    return { added: missing.length, removed: 0 };
+  }
+  for (const c of minable) orders.delete(orderKey(grid, c.x, c.y));
+  return { added: 0, removed: minable.length };
+}
+
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 function findDigAssignment(grid, dwarf, orders) {

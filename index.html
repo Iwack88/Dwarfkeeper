@@ -9,6 +9,14 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="buttons">
+  <button id="btn-select" type="button" aria-pressed="false">⛏️ Auswahl</button>
+  <button id="btn-creatures" type="button">👥 Kreaturen</button>
+</div>
+<div id="creatures" hidden>
+  <div class="panel-head"><strong>Kreaturen</strong><button id="creatures-close" type="button">✕</button></div>
+  <div id="creatures-list"></div>
+</div>
 <div id="hud">
   <div id="stock"></div>
   <div id="info">Tippe auf ein Feld</div>
