@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR } from './config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from './config.js';
 import { createGrid, getTile } from './grid.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from './creatures.js';
 
@@ -14,6 +14,7 @@ let selectMode = false; // true: 1-Finger-Ziehen wählt ein Rechteck statt die K
 let areaStart = null;
 let areaRect = null;
 const orders = new Map();
+const items = new Map(); // liegende Ressourcen: Tile-Key -> { x, y, resource, amount, assignee }
 const stock = {};
 const stockEl = document.getElementById('stock');
 
@@ -78,6 +79,7 @@ function draw() {
   }
   drawClaimed(t, x0, y0, x1, y1);
   drawOrders(t);
+  drawItems(t);
   drawDwarfs(t);
   if (areaRect) {
     const r = areaRect;
@@ -117,6 +119,25 @@ function drawVeins(px, py, t, x, y, color) {
   }
 }
 
+// Goldhaufen in der Schatzkammer, Größe nach Füllstand
+function drawTreasuryGold(px, py, t, tile) {
+  const gold = tile.stored.gold ?? 0;
+  if (!gold) return;
+  const coins = 1 + Math.floor((gold / ROOMS.treasury.capacity.gold) * 8);
+  const r = Math.max(2, t * 0.09);
+  ctx.fillStyle = '#f0c93a';
+  ctx.strokeStyle = '#8a6a00';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < coins; i++) {
+    const cx = px + t * (0.25 + 0.25 * (i % 3));
+    const cy = py + t * (0.3 + 0.2 * Math.floor(i / 3));
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
 const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
   return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
@@ -132,7 +153,7 @@ function drawClaimed(t, x0, y0, x1, y1) {
       if (!isClaimed(x, y)) continue;
       const px = cam.x + x * t;
       const py = cam.y + y * t;
-      ctx.fillStyle = TILE_TYPES.claimed.color;
+      ctx.fillStyle = TILE_TYPES[grid.tiles[y][x].type].color;
       ctx.fillRect(px, py, t + 0.5, t + 0.5);
       if (t >= 14) {
         // Steinplatten: Fugen am Tile-Rand und eine Mittelfuge
@@ -146,6 +167,7 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.lineTo(px + t / 2, py + t / 2);
         ctx.stroke();
       }
+      if (grid.tiles[y][x].type === 'treasury') drawTreasuryGold(px, py, t, grid.tiles[y][x]);
       const n = isClaimed(x, y - 1);
       const e = isClaimed(x + 1, y);
       const s = isClaimed(x, y + 1);
@@ -193,6 +215,13 @@ function drawOrders(t) {
   }
 }
 
+function drawItems(t) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.max(8, t * 0.5)}px sans-serif`;
+  for (const i of items.values()) ctx.fillText(RESOURCE_ICONS[i.resource], cam.x + (i.x + 0.5) * t, cam.y + (i.y + 0.5) * t);
+}
+
 function drawDwarfs(t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -210,6 +239,10 @@ function drawDwarfs(t) {
     ctx.font = `${Math.max(8, r * 1.2)}px sans-serif`;
     ctx.fillStyle = '#000';
     ctx.fillText(d.icon, cx, cy + 1);
+    if (d.carrying) {
+      ctx.font = `${Math.max(8, r * 0.9)}px sans-serif`;
+      ctx.fillText(RESOURCE_ICONS[d.carrying.resource], cx - r * 0.8, cy + r * 0.8);
+    }
     if (t >= 16) {
       ctx.font = `${Math.max(8, r * 0.8)}px sans-serif`;
       ctx.fillText(DWARF_STATUS[d.status].icon, cx + r * 0.8, cy - r * 0.8);
@@ -234,10 +267,10 @@ function loop(now) {
   assignTimer -= dt;
   if (assignTimer <= 0) {
     assignTimer = 0.5;
-    assignTasks(dwarfs, { grid, orders });
+    assignTasks(dwarfs, { grid, orders, items });
   }
   for (const d of dwarfs) {
-    updateDwarfBrain(d, { grid, orders, stock }, dt);
+    updateDwarfBrain(d, { grid, orders, stock, items }, dt);
     updateDwarf(d, dt);
   }
   if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);
@@ -372,7 +405,8 @@ function selectAt(sx, sy) {
   }
   const marked = toggleOrder(grid, orders, x, y);
   const name = TILE_TYPES[tile.type].name;
-  info.textContent = `Feld ${x}/${y}: ${name}${marked ? ' – Auftrag markiert' : ''}`;
+  const stored = tile.stored ? ` – Gold ${tile.stored.gold ?? 0}/${ROOMS.treasury.capacity.gold}` : '';
+  info.textContent = `Feld ${x}/${y}: ${name}${stored}${marked ? ' – Auftrag markiert' : ''}`;
 }
 
 window.addEventListener('resize', () => {

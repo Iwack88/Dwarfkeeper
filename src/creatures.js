@@ -1,6 +1,6 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES } from './config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, TILE_TYPES, RESOURCES, ROOMS } from './config.js';
 import { findPath, isWalkable, distanceMap } from './pathfinding.js';
-import { getTile, dig, claim, canClaim } from './grid.js';
+import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from './grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -18,6 +18,7 @@ export function createDwarf(role, tileX, tileY) {
     hp: DWARF_BASE_STATS.maxHp,
     ...DWARF_BASE_STATS,
     status: 'ready',
+    carrying: null, // { resource, amount }
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
     path: [],
   };
@@ -140,7 +141,55 @@ export function assignTasks(dwarfs, ctx) {
   const candidates = dwarfs.filter((d) => d.status === 'ready');
   if (!candidates.length) return;
   if (free.length) assignOrders(candidates, free, ctx);
+  assignHauls(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
   assignAutoClaims(candidates.filter((d) => d.status === 'ready' && canDo(d, 'claim')), ctx);
+}
+
+// Findet das nächste Raum-Tile mit freier Kapazität (BFS-Distanz ab from)
+function findStorageTile(grid, from, resource) {
+  const room = storageRoomFor(resource);
+  if (!room) return null;
+  const dist = distanceMap(grid, from);
+  let best = null;
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      const tile = grid.tiles[y][x];
+      if (TILE_TYPES[tile.type].room !== room || freeCapacity(tile, resource) < 1) continue;
+      const d = dist[y * grid.size + x];
+      if (d >= 0 && (!best || d < best.d)) best = { x, y, d };
+    }
+  }
+  return best;
+}
+
+// Bereite Zwerge holen liegende Ressourcen und bringen sie ins Lager (nächster Zwerg pro Item)
+function assignHauls(ready, ctx) {
+  const { grid, items } = ctx;
+  if (!ready.length || !items) return;
+  const free = [...items.values()].filter((i) => !i.assignee);
+  if (!free.length) return;
+  const pairs = [];
+  for (const dwarf of ready) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const item of free) {
+      const d = dist[item.y * grid.size + item.x];
+      if (d >= 0) pairs.push({ dwarf, item, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, item } of pairs) {
+    if (item.assignee || dwarf.status !== 'ready') continue;
+    const target = findStorageTile(grid, { x: item.x, y: item.y }, item.resource);
+    if (!target) continue;
+    const path = findPath(grid, dwarfTile(dwarf), { x: item.x, y: item.y });
+    if (!path) continue;
+    const tile = getTile(grid, target.x, target.y);
+    tile.reserved[item.resource] = (tile.reserved[item.resource] ?? 0) + item.amount;
+    item.assignee = dwarf.id;
+    dwarf.task = { type: 'haul', item, target, phase: 'toItem' };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
 }
 
 function startTask(dwarf, order, stand, path) {
@@ -213,6 +262,36 @@ function assignOrders(candidates, free, ctx) {
   }
 }
 
+function updateHaul(dwarf, task, ctx) {
+  const { grid, items, stock } = ctx;
+  if (dwarf.path.length) return;
+  const { item, target } = task;
+  if (task.phase === 'toItem') {
+    items.delete(orderKey(grid, item.x, item.y));
+    dwarf.carrying = { resource: item.resource, amount: item.amount };
+    const path = findPath(grid, dwarfTile(dwarf), target);
+    if (!path) {
+      // Ziel nicht mehr erreichbar: Ressource wieder ablegen
+      const tile = getTile(grid, target.x, target.y);
+      tile.reserved[item.resource] -= item.amount;
+      item.assignee = null;
+      items.set(orderKey(grid, item.x, item.y), item);
+      dwarf.carrying = null;
+      setReady(dwarf);
+      return;
+    }
+    dwarf.path = path;
+    task.phase = 'toStore';
+    return;
+  }
+  const tile = getTile(grid, target.x, target.y);
+  tile.reserved[item.resource] -= item.amount;
+  tile.stored[item.resource] = (tile.stored[item.resource] ?? 0) + item.amount;
+  stock[item.resource] = (stock[item.resource] ?? 0) + item.amount;
+  dwarf.carrying = null;
+  setReady(dwarf);
+}
+
 function setReady(dwarf) {
   if (dwarf.task?.order && dwarf.task.order.assignee === dwarf.id) dwarf.task.order.assignee = null;
   dwarf.task = null;
@@ -221,9 +300,13 @@ function setReady(dwarf) {
 
 // ctx: { grid, orders, stock }. Zwerge sind nicht steuerbar; Aufgaben kommen von assignTasks.
 export function updateDwarfBrain(dwarf, ctx, dt) {
-  const { grid, orders, stock } = ctx;
+  const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
   if (dwarf.status !== 'working' || !task) return;
+  if (task.type === 'haul') {
+    updateHaul(dwarf, task, ctx);
+    return;
+  }
   if (!task.order) {
     if (!dwarf.path.length) setReady(dwarf);
     return;
@@ -245,7 +328,12 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   if (order.progress < orderDuration(grid, order)) return;
   if (order.type === 'dig') {
     const resource = dig(tile);
-    if (resource) stock[resource] = (stock[resource] ?? 0) + 1;
+    if (resource && storageRoomFor(resource)) {
+      // Lagerbare Ressourcen bleiben auf dem Boden liegen, bis ein Zwerg sie wegträgt
+      items.set(orderKey(grid, order.x, order.y), { x: order.x, y: order.y, resource, amount: 1, assignee: null });
+    } else if (resource) {
+      stock[resource] = (stock[resource] ?? 0) + 1;
+    }
   } else {
     claim(tile);
   }
@@ -257,6 +345,12 @@ export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
   if (dwarf.status === 'ready') return `${status}: wartet auf Aufgabe`;
+  if (task?.type === 'haul') {
+    const name = RESOURCES[task.item.resource].name;
+    return task.phase === 'toItem'
+      ? `${status}: holt ${name} bei ${task.item.x}/${task.item.y} ab`
+      : `${status}: bringt ${name} zur ${ROOMS[storageRoomFor(task.item.resource)].name}`;
+  }
   const o = task?.order;
   if (!o) return task ? `${status}: Auftrag beendet` : status;
   const def = ORDER_TYPES[o.type];

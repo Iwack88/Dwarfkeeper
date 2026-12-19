@@ -28,13 +28,14 @@ export const TILE_TYPES = {
   diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 420, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
+  treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
 };
 
 export const RESOURCES = {
-  gold: { name: 'Gold' },
+  gold: { name: 'Gold', room: 'treasury' }, // room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
   mushroom: { name: 'Pilz' },
   coal: { name: 'Kohle' },
   iron: { name: 'Eisen' },
@@ -47,7 +48,7 @@ export const WALKABLE_KINDS = ['empty', 'claimed', 'room'];
 
 // Rollen sind datengetrieben; abilities legt fest, wer was darf (z.B. nur Digger können graben)
 export const DWARF_ROLES = {
-  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim'] },
+  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim', 'haul'] },
 };
 
 export const DWARF_BASE_STATS = {
@@ -89,3 +90,9 @@ export const FLOOR_LINE_COLOR = 'rgba(0, 0, 0, 0.3)';
 export const GOLD_SHARE = 0.2;
 export const GOLD_CLUSTER_MIN = 3;
 export const GOLD_CLUSTER_MAX = 15;
+
+// Räume: Kapazität pro Tile und Ressource
+export const ROOMS = {
+  treasury: { name: 'Schatzkammer', capacity: { gold: 100 } },
+};
+export const TREASURY_SIZE = 4;

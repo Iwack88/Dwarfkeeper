@@ -1,4 +1,4 @@
-import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from './config.js';
+import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, TREASURY_SIZE, ROOMS, RESOURCES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from './config.js';
 
 export function createGrid(size = GRID_SIZE) {
   const tiles = [];
@@ -13,6 +13,13 @@ export function createGrid(size = GRID_SIZE) {
   for (let y = start; y < start + BASE_SIZE; y++) {
     for (let x = start; x < start + BASE_SIZE; x++) {
       tiles[y][x].type = 'claimed';
+    }
+  }
+  // Schatzkammer in der Mitte der Basis
+  const tStart = Math.floor((size - TREASURY_SIZE) / 2);
+  for (let y = tStart; y < tStart + TREASURY_SIZE; y++) {
+    for (let x = tStart; x < tStart + TREASURY_SIZE; x++) {
+      tiles[y][x] = { type: 'treasury', stored: {}, reserved: {} };
     }
   }
   scatterClusters(tiles, size, 'gold', GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX);
@@ -91,4 +98,15 @@ export function claim(tile) {
 
 export function canBuildRoom(tile) {
   return tile.type === ROOM_BASE;
+}
+
+// Freie Lagerkapazität eines Raum-Tiles für eine Ressource (0 wenn nicht lagerbar)
+export function freeCapacity(tile, resource) {
+  const room = ROOMS[TILE_TYPES[tile.type].room];
+  const cap = room?.capacity[resource] ?? 0;
+  return cap - (tile.stored?.[resource] ?? 0) - (tile.reserved?.[resource] ?? 0);
+}
+
+export function storageRoomFor(resource) {
+  return RESOURCES[resource]?.room ?? null;
 }
