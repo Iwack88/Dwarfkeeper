@@ -10,7 +10,7 @@ export const MAX_ZOOM = 3;
 //  blocked  - gesperrt, weder abbaubar noch erobertbar
 //  claimed  - vom Spieler erobert; hier können Räume entstehen
 //  room     - Raum auf einem eroberten Tile (noch nicht umgesetzt)
-export const TILE_KINDS = ['minable', 'empty', 'blocked', 'claimed', 'room'];
+export const TILE_KINDS = ['minable', 'empty', 'blocked', 'claimed', 'room', 'neutral'];
 export const DIG_RESULT = 'empty';
 export const CLAIM_FROM = 'empty';
 export const CLAIM_RESULT = 'claimed';
@@ -30,14 +30,15 @@ export const TILE_TYPES = {
   treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
-  gate: { name: 'Tor', color: '#8a6d45', kind: 'room', room: 'gate' },
+  gate: { name: 'Tor', color: '#8a6d45', kind: 'neutral' },
+  gate_owned: { name: 'Erobertes Tor', color: '#8a6d45', kind: 'room', room: 'gate' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
 };
 
 export const RESOURCES = {
-  gold: { name: 'Gold', room: 'treasury', yield: 5 }, // yield: Menge pro abgebautem Tile; room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
+  gold: { name: 'Gold', room: 'treasury', yield: 10 }, // yield: Menge pro abgebautem Tile; room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
   mushroom: { name: 'Pilz' },
   coal: { name: 'Kohle' },
   iron: { name: 'Eisen' },
@@ -46,7 +47,7 @@ export const RESOURCES = {
 };
 
 // Begehbar sind alle Tiles, die nicht abbaubar oder gesperrt sind
-export const WALKABLE_KINDS = ['empty', 'claimed', 'room'];
+export const WALKABLE_KINDS = ['empty', 'claimed', 'room', 'neutral'];
 
 // Rollen sind datengetrieben; abilities legt fest, wer was darf (z.B. nur Digger können graben)
 export const DWARF_ROLES = {

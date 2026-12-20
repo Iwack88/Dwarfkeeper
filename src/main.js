@@ -29,6 +29,7 @@ const notificationsList = document.getElementById('notifications-list');
 const notificationsButton = document.getElementById('btn-notifications');
 
 function notify(text, dwarfId = null) {
+  if (!text) return;
   notifications.unshift({ id: nextNotificationId++, text, dwarfId, unseen: true });
   renderNotifications();
 }
@@ -63,11 +64,6 @@ function renderNotifications() {
     });
     row.append(text, remove);
     notificationsList.append(row);
-  }
-  if (!notifications.length) {
-    const empty = document.createElement('div');
-    empty.textContent = 'Keine Nachrichten';
-    notificationsList.append(empty);
   }
 }
 
@@ -113,7 +109,7 @@ function draw() {
     for (let x = x0; x <= x1; x++) {
       ctx.fillStyle = TILE_TYPES[grid.tiles[y][x].type].color;
       ctx.fillRect(cam.x + x * t, cam.y + y * t, t + 0.5, t + 0.5);
-      if (grid.tiles[y][x].type === 'gate' && t >= 12) {
+      if ((grid.tiles[y][x].type === 'gate' || grid.tiles[y][x].type === 'gate_owned') && t >= 12) {
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -216,6 +212,7 @@ const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
   if (!tile) return false;
   if (TILE_TYPES[tile.type].kind === 'claimed') return true;
+  if (tile.type === 'gate_owned') return true;
   return TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
 };
 
@@ -237,7 +234,7 @@ function rebuildVisibleTiles() {
     for (let x = 0; x < grid.size; x++) {
       const tile = grid.tiles[y][x];
       const kind = TILE_TYPES[tile.type].kind;
-      if (kind === 'claimed' || (kind === 'room' && TILE_TYPES[tile.type].room !== 'gate')) addSight(x, y);
+      if (kind === 'claimed' || tile.type === 'gate_owned' || (kind === 'room' && TILE_TYPES[tile.type].room !== 'gate')) addSight(x, y);
     }
   }
 }
@@ -742,9 +739,44 @@ function withdrawTreasureGold(amount) {
   return true;
 }
 
+const recruitPanel = document.getElementById('recruit');
+const recruitList = document.getElementById('recruit-list');
+let recruitRoomSeed = null;
+
+function openRecruitWindow(seed) {
+  recruitRoomSeed = seed;
+  recruitList.replaceChildren();
+  const room = getRoom(grid, seed.x, seed.y);
+  if (!room?.gate?.owned) {
+    recruitPanel.hidden = true;
+    notify('Das Tor muss zuerst erobert werden');
+    return;
+  }
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'creature';
+  button.textContent = `Digger anwerben · 50 Gold · ${room.gate.charges} übrig`;
+  button.addEventListener('click', () => {
+    const current = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
+    recruitDigger(current);
+    if (current?.gate?.charges !== undefined) {
+      const next = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
+      button.textContent = `Digger anwerben · 50 Gold · ${next?.gate?.charges ?? 0} übrig`;
+    }
+  });
+  recruitList.append(button);
+  recruitPanel.hidden = false;
+  closeRooms();
+  closeCreatures();
+}
+
 function recruitDigger(room) {
   const cost = ROOMS.gate.recruitCost.gold;
-  if (!room.gate || room.gate.charges <= 0) {
+  if (!room.gate?.owned) {
+    info.textContent = 'Das Tor muss zuerst erobert werden';
+    return;
+  }
+  if (room.gate.charges <= 0) {
     info.textContent = 'Das Tor hat keine Aufladungen mehr';
     return;
   }
@@ -756,6 +788,7 @@ function recruitDigger(room) {
     const tile = grid.tiles[c.y][c.x];
     if (tile.gateCharges) {
       tile.gateCharges.digger -= 1;
+      break;
     }
   }
   const seed = room.tiles[Math.floor(room.tiles.length / 2)];
@@ -792,8 +825,11 @@ function renderRooms() {
         const recruit = document.createElement('button');
         recruit.type = 'button';
         recruit.className = 'creature';
-        recruit.textContent = `Digger anwerben · 50 Gold · ${room.gate?.charges ?? 0} übrig`;
-        recruit.addEventListener('click', () => recruitDigger(getRoom(grid, room.seed.x, room.seed.y)));
+        recruit.textContent = room.gate?.owned
+          ? `Rekrutieren · ${room.gate.charges} Digger-Aufladungen`
+          : 'Tor nicht erobert';
+        recruit.disabled = !room.gate?.owned;
+        recruit.addEventListener('click', () => openRecruitWindow(room.seed));
         roomsList.append(recruit);
         roomRecruitButtons.set(room.seed.y * grid.size + room.seed.x, recruit);
       }
@@ -810,7 +846,10 @@ function refreshRooms() {
     const y = Math.floor(key / grid.size);
     const x = key % grid.size;
     const room = getRoom(grid, x, y);
-    button.textContent = `Digger anwerben · 50 Gold · ${room?.gate?.charges ?? 0} übrig`;
+    button.textContent = room?.gate?.owned
+      ? `Rekrutieren · ${room.gate.charges} Digger-Aufladungen`
+      : 'Tor nicht erobert';
+    button.disabled = !room?.gate?.owned;
   }
 }
 
@@ -892,4 +931,8 @@ notificationsButton.addEventListener('click', () => {
 
 document.getElementById('notifications-close').addEventListener('click', () => {
   notificationsPanel.hidden = true;
+});
+
+document.getElementById('recruit-close').addEventListener('click', () => {
+  recruitPanel.hidden = true;
 });

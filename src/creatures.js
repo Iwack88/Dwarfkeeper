@@ -352,6 +352,10 @@ function isClaimedKind(grid, x, y) {
   return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
 }
 
+function isAutoClaimable(tile) {
+  return tile?.type === 'empty' || tile?.type === 'gate';
+}
+
 // Bereite Zwerge erobern selbstständig das nächste leere Tile, das an ein erobertes grenzt
 function assignAutoClaims(ready, ctx) {
   const { grid, orders } = ctx;
@@ -359,7 +363,7 @@ function assignAutoClaims(ready, ctx) {
   const frontier = [];
   for (let y = 0; y < grid.size; y++) {
     for (let x = 0; x < grid.size; x++) {
-      if (grid.tiles[y][x].type !== 'empty' || orders.has(orderKey(grid, x, y))) continue;
+      if (!isAutoClaimable(grid.tiles[y][x]) || orders.has(orderKey(grid, x, y))) continue;
       if (NEIGHBORS.some(([dx, dy]) => isClaimedKind(grid, x + dx, y + dy))) frontier.push({ x, y });
     }
   }

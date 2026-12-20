@@ -116,12 +116,17 @@ export function dig(tile) {
 }
 
 export function canClaim(tile) {
-  return tile.type === CLAIM_FROM;
+  return tile.type === CLAIM_FROM || tile.type === 'gate';
 }
 
 export function claim(tile) {
   if (!canClaim(tile)) return false;
-  tile.type = CLAIM_RESULT;
+  if (tile.type === 'gate') {
+    tile.type = 'gate_owned';
+    tile.gateOwned = true;
+  } else {
+    tile.type = CLAIM_RESULT;
+  }
   return true;
 }
 
@@ -182,6 +187,7 @@ export function getRoom(grid, x, y) {
   const gate = gateTile ? {
     level: gateTile.gateLevel,
     charges: gateTile.gateCharges?.digger ?? 0,
+    owned: gateTile.gateOwned === true || first.type === 'gate_owned',
   } : null;
   return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, gate };
 }
