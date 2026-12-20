@@ -1,5 +1,5 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
-import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
+import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
@@ -194,11 +194,11 @@ function drawVeins(px, py, t, x, y, color) {
   }
 }
 
-// Goldhaufen in der Schatzkammer, Größe nach Füllstand
-function drawTreasuryGold(px, py, t, tile) {
+// Goldhaufen im Thronsaal, Größe nach Füllstand
+function drawThroneGold(px, py, t, tile) {
   const gold = tile.stored.gold ?? 0;
   if (!gold) return;
-  const coins = 1 + Math.floor((gold / ROOMS.treasury.capacity.gold) * 8);
+  const coins = 1 + Math.floor((gold / ROOMS.throne_hall.capacity.gold) * 8);
   const r = Math.max(2, t * 0.09);
   ctx.fillStyle = '#f0c93a';
   ctx.strokeStyle = '#8a6a00';
@@ -268,7 +268,28 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.lineTo(px + t / 2, py + t / 2);
         ctx.stroke();
       }
-      if (grid.tiles[y][x].type === 'treasury') drawTreasuryGold(px, py, t, grid.tiles[y][x]);
+      if (grid.tiles[y][x].type === 'throne_hall' || grid.tiles[y][x].type === 'throne') {
+        drawThroneGold(px, py, t, grid.tiles[y][x]);
+      }
+      if (grid.tiles[y][x].type === 'throne' && t >= 14) {
+        ctx.fillStyle = '#ffd34d';
+        ctx.beginPath();
+        ctx.moveTo(px + t * 0.2, py + t * 0.7);
+        ctx.lineTo(px + t * 0.25, py + t * 0.3);
+        ctx.lineTo(px + t * 0.4, py + t * 0.48);
+        ctx.lineTo(px + t * 0.5, py + t * 0.22);
+        ctx.lineTo(px + t * 0.6, py + t * 0.48);
+        ctx.lineTo(px + t * 0.75, py + t * 0.3);
+        ctx.lineTo(px + t * 0.8, py + t * 0.7);
+        ctx.closePath();
+        ctx.fill();
+        const hp = grid.tiles[y][x].throneHp ?? 100;
+        const barWidth = t * 0.8;
+        ctx.fillStyle = '#3a1a1a';
+        ctx.fillRect(px + t * 0.1, py + t * 0.82, barWidth, Math.max(3, t * 0.08));
+        ctx.fillStyle = hp > 30 ? '#4caf50' : '#d64b4b';
+        ctx.fillRect(px + t * 0.1, py + t * 0.82, barWidth * Math.max(0, hp) / 100, Math.max(3, t * 0.08));
+      }
       if (grid.tiles[y][x].type === 'mushroom_farm' && t >= 14) {
         const mushroom = grid.tiles[y][x];
         if (mushroom.mushroomReady) {
@@ -342,6 +363,7 @@ function roomParts(room) {
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
   if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
   if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges}`);
+  if (room.throne) parts.push(`👑 Thron HP ${room.throne.hp}/${room.throne.maxHp}`);
   return parts;
 }
 
@@ -421,6 +443,7 @@ function stockText() {
 let last = performance.now();
 let assignTimer = 0;
 let paydayTimer = PAYDAY_INTERVAL;
+let throneDefeatNotified = false;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -440,7 +463,12 @@ function loop(now) {
   if (paydayTimer <= 0) {
     paydayTimer = PAYDAY_INTERVAL;
     startPayday(dwarfs);
-    notify('Zahltag: Die Zwerge gehen zur Schatzkammer');
+    notify('Zahltag: Die Zwerge gehen zum Thronsaal');
+  }
+  if (getThroneHp(grid) <= 0 && !throneDefeatNotified) {
+    throneDefeatNotified = true;
+    notify('Der Thron wurde zerstört. Das Reich ist verloren.');
+    info.textContent = 'Niederlage: Der Thron hat 0 HP';
   }
   const paydayProgress = Math.min(1, Math.max(0, 1 - paydayTimer / PAYDAY_INTERVAL));
   paydayFill.style.width = `${paydayProgress * 100}%`;
@@ -726,7 +754,7 @@ function withdrawTreasureGold(amount) {
   let availableGold = 0;
   for (const row of grid.tiles) {
     for (const tile of row) {
-      if (TILE_TYPES[tile.type].room !== 'treasury') continue;
+      if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
       availableGold += Math.max(0, (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0));
     }
   }
@@ -734,7 +762,7 @@ function withdrawTreasureGold(amount) {
   for (const row of grid.tiles) {
     for (const tile of row) {
       if (left <= 0) break;
-      if (TILE_TYPES[tile.type].room !== 'treasury') continue;
+      if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
       const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
       if (available <= 0) continue;
       const take = Math.min(available, left);

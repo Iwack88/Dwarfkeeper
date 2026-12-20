@@ -1,4 +1,4 @@
-import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, TREASURY_SIZE, START_GOLD, ROOMS, RESOURCES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from 'dk/config.js';
+import { GRID_SIZE, BASE_SIZE, TILE_TYPES, GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX, THRONE_SIZE, START_GOLD, ROOMS, THRONE_MAX_HP, RESOURCES, DIG_RESULT, CLAIM_FROM, CLAIM_RESULT, ROOM_BASE } from 'dk/config.js';
 
 export function createGrid(size = GRID_SIZE) {
   const tiles = [];
@@ -15,18 +15,26 @@ export function createGrid(size = GRID_SIZE) {
       tiles[y][x].type = 'claimed';
     }
   }
-  // Schatzkammer in der Mitte der Basis
-  const tStart = Math.floor((size - TREASURY_SIZE) / 2);
-  for (let y = tStart; y < tStart + TREASURY_SIZE; y++) {
-    for (let x = tStart; x < tStart + TREASURY_SIZE; x++) {
-      tiles[y][x] = { type: 'treasury', stored: {}, reserved: {} };
+  // Thronsaal in der Mitte der Basis
+  const tStart = Math.floor((size - THRONE_SIZE) / 2);
+  const throneX = tStart + Math.floor(THRONE_SIZE / 2);
+  const throneY = tStart + Math.floor(THRONE_SIZE / 2);
+  for (let y = tStart; y < tStart + THRONE_SIZE; y++) {
+    for (let x = tStart; x < tStart + THRONE_SIZE; x++) {
+      const isThrone = x === throneX && y === throneY;
+      tiles[y][x] = {
+        type: isThrone ? 'throne' : 'throne_hall',
+        stored: {},
+        reserved: {},
+      };
+      if (isThrone) tiles[y][x].throneHp = THRONE_MAX_HP;
     }
   }
-  // Startgold gleichmäßig auf die Schatzkammer verteilen
+  // Startgold gleichmäßig auf den Thronsaal verteilen
   let gold = START_GOLD;
-  for (let y = tStart; y < tStart + TREASURY_SIZE && gold > 0; y++) {
-    for (let x = tStart; x < tStart + TREASURY_SIZE && gold > 0; x++) {
-      const put = Math.min(gold, ROOMS.treasury.capacity.gold);
+  for (let y = tStart; y < tStart + THRONE_SIZE && gold > 0; y++) {
+    for (let x = tStart; x < tStart + THRONE_SIZE && gold > 0; x++) {
+      const put = Math.min(gold, ROOMS.throne_hall.capacity.gold);
       tiles[y][x].stored.gold = put;
       gold -= put;
     }
@@ -186,6 +194,27 @@ export function storageRoomFor(resource) {
   return RESOURCES[resource]?.room ?? null;
 }
 
+export function findThrone(grid) {
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (grid.tiles[y][x].type === 'throne') return { x, y, tile: grid.tiles[y][x] };
+    }
+  }
+  return null;
+}
+
+export function getThroneHp(grid) {
+  const throne = findThrone(grid);
+  return throne ? throne.tile.throneHp ?? THRONE_MAX_HP : 0;
+}
+
+export function damageThrone(grid, amount) {
+  const throne = findThrone(grid);
+  if (!throne) return 0;
+  throne.tile.throneHp = Math.max(0, (throne.tile.throneHp ?? THRONE_MAX_HP) - amount);
+  return throne.tile.throneHp;
+}
+
 // Zusammenhängende Tiles desselben Raumtyps bilden einen Raum (4er-Nachbarschaft)
 export function getRoom(grid, x, y) {
   const first = getTile(grid, x, y);
@@ -230,7 +259,14 @@ export function getRoom(grid, x, y) {
     charges: gateTile.gateCharges?.digger ?? 0,
     owned: gateTile.gateOwned === true || first.type === 'gate_owned',
   } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, gate };
+  const throneTile = roomType === 'throne_hall'
+    ? tiles.map((c) => grid.tiles[c.y][c.x]).find((tile) => tile.type === 'throne')
+    : null;
+  const throne = throneTile ? {
+    hp: throneTile.throneHp ?? THRONE_MAX_HP,
+    maxHp: THRONE_MAX_HP,
+  } : null;
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, gate, throne };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

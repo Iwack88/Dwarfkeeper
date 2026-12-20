@@ -207,7 +207,7 @@ function assignPaydays(ready, ctx) {
     for (let y = 0; y < grid.size; y++) {
       for (let x = 0; x < grid.size; x++) {
         const tile = grid.tiles[y][x];
-        if (TILE_TYPES[tile.type].room !== 'treasury') continue;
+        if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
         const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
         if (available < dwarf.salary) continue;
         const d = dist[y * grid.size + x];
@@ -608,7 +608,7 @@ export function describeActivity(dwarf, grid) {
   }
   if (task?.type === 'payday') {
     return dwarf.path.length
-      ? `${status}: geht zur Schatzkammer für ${task.salary} Gold`
+      ? `${status}: geht zum Thronsaal für ${task.salary} Gold`
       : `${status}: holt sein Gehalt`;
   }
   if (task?.type === 'bed') {

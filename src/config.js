@@ -27,7 +27,8 @@ export const TILE_TYPES = {
   diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 420, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
-  treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
+  throne_hall: { name: 'Thronsaal', color: '#6b5a35', kind: 'room', room: 'throne_hall' },
+  throne: { name: 'Thron', color: '#ffd34d', kind: 'room', room: 'throne_hall' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
   gate: { name: 'Tor', color: '#8a6d45', kind: 'neutral' },
@@ -38,7 +39,7 @@ export const TILE_TYPES = {
 };
 
 export const RESOURCES = {
-  gold: { name: 'Gold', room: 'treasury', yield: 10 }, // yield: Menge pro abgebautem Tile; room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
+  gold: { name: 'Gold', room: 'throne_hall', yield: 10 }, // yield: Menge pro abgebautem Tile; room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
   mushroom: { name: 'Pilz' },
   coal: { name: 'Kohle' },
   iron: { name: 'Eisen' },
@@ -96,14 +97,15 @@ export const GOLD_CLUSTER_MAX = 15;
 
 // Räume: Kapazität pro Tile und Ressource
 export const ROOMS = {
-  treasury: { name: 'Schatzkammer', icon: '🪙', color: '#ffd34d', capacity: { gold: 10 }, buildable: true, tileType: 'treasury', costPerTile: { gold: 5 }, minTiles: 1 }, // Kapazität pro Tile
+  throne_hall: { name: 'Thronsaal', icon: '👑', color: '#ffd34d', capacity: { gold: 10 }, buildable: false, tileType: 'throne_hall', costPerTile: {}, minTiles: 1 }, // Startgebäude: Lager und Hauptgebäude
   // buildable: im Baumenü wählbar; costPerTile: Kosten pro Tile; slotsPerTile: Schlafplätze pro Tile
-  // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Schatzkammer/Schlafraum: keine)
+  // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Thronsaal/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
   mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
   gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5 } },
 };
-export const TREASURY_SIZE = 4;
+export const THRONE_SIZE = 4;
+export const THRONE_MAX_HP = 100;
 
 export const START_GOLD = 500;
 export const BED_BUILD_TIME = 3; // Sekunden, bis ein Zwerg sein Bett gebaut hat
