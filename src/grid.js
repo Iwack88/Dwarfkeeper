@@ -186,6 +186,7 @@ export function canBuildRoom(tile) {
 
 // Freie Lagerkapazität eines Raum-Tiles für eine Ressource (0 wenn nicht lagerbar)
 export function freeCapacity(tile, resource) {
+  if (tile.type === 'throne') return 0;
   const room = ROOMS[TILE_TYPES[tile.type].room];
   const cap = room?.capacity[resource] ?? 0;
   return cap - (tile.stored?.[resource] ?? 0) - (tile.reserved?.[resource] ?? 0);
@@ -263,6 +264,7 @@ export function getRoom(grid, x, y) {
   for (const c of tiles) {
     const tile = grid.tiles[c.y][c.x];
     for (const [res, cap] of Object.entries(ROOMS[roomType].capacity)) {
+      if (tile.type === 'throne' && roomType === 'throne_hall') continue;
       capacity[res] = (capacity[res] ?? 0) + cap;
       stored[res] = (stored[res] ?? 0) + (tile.stored?.[res] ?? 0);
     }

@@ -287,6 +287,7 @@ function assignPaydays(ready, ctx) {
         const tile = grid.tiles[y][x];
         const roomType = TILE_TYPES[tile.type].room;
         if (roomType !== 'throne_hall' && roomType !== 'treasury') continue;
+        if (tile.type === 'throne') continue;
         const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
         if (available < dwarf.salary) continue;
         const d = dist[y * grid.size + x];
@@ -365,7 +366,14 @@ function assignHauls(ready, ctx) {
   for (const { dwarf, item } of pairs) {
     if (item.assignee || dwarf.status !== 'ready') continue;
     const target = findStorageTile(grid, { x: item.x, y: item.y }, item.resource);
-    if (!target) continue;
+    if (!target) {
+      if (item.resource === 'gold' && !item.storageFullNotified) {
+        item.storageFullNotified = true;
+        ctx.notify?.({ text: 'Keine freie Lagerfläche für Gold im Thronsaal oder in der Schatzkammer' });
+      }
+      continue;
+    }
+    item.storageFullNotified = false;
     const path = findPath(grid, dwarfTile(dwarf), { x: item.x, y: item.y });
     if (!path) continue;
     const tile = getTile(grid, target.x, target.y);
