@@ -593,6 +593,27 @@ function setReady(dwarf) {
   dwarf.idleWalkTimer = 8 + Math.random() * 12;
 }
 
+function saveInterruptedTask(dwarf) {
+  if (dwarf.task?.type === 'fight' || dwarf.task?.type === 'alarm') return;
+  if (!dwarf.interruptedTask) {
+    dwarf.interruptedTask = dwarf.task ? { ...dwarf.task } : null;
+    dwarf.interruptedPath = dwarf.path ? [...dwarf.path] : [];
+  }
+}
+
+function restoreInterruptedTask(dwarf) {
+  if (!dwarf.interruptedTask) {
+    setReady(dwarf);
+    return;
+  }
+  dwarf.task = dwarf.interruptedTask;
+  dwarf.path = dwarf.interruptedPath ? [...dwarf.interruptedPath] : [];
+  dwarf.interruptedTask = null;
+  dwarf.interruptedPath = [];
+  dwarf.status = dwarf.task ? 'working' : 'ready';
+  dwarf.combatNotified = false;
+}
+
 export const needsRest = (dwarf) => dwarf.exhaustion >= EXHAUSTION_MAX;
 
 // Erschöpfte Zwerge mit Bett gehen schlafen, sobald sie bereit sind
@@ -680,6 +701,7 @@ export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
 
   if (target) {
     dwarf.status = 'fighting';
+    saveInterruptedTask(dwarf);
     dwarf.task = { type: 'fight', enemyId: target.id };
     if (!dwarf.combatNotified) {
       dwarf.combatNotified = true;
@@ -692,7 +714,7 @@ export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
       if (dwarf.attackTimer <= 0) {
         target.hp -= dwarf.damage;
         dwarf.attackTimer = 1;
-        if (target.hp <= 0) setReady(dwarf);
+        if (target.hp <= 0) restoreInterruptedTask(dwarf);
       }
       return;
     }
@@ -706,14 +728,19 @@ export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
     const distance = Math.hypot(targetTile.x + 0.5 - dwarf.x, targetTile.y + 0.5 - dwarf.y);
     if (distance <= 0.6) {
       dwarf.path = [];
-      dwarf.status = 'ready';
-      dwarf.task = null;
+      if (dwarf.interruptedAlarm) {
+        dwarf.interruptedAlarm = false;
+        restoreInterruptedTask(dwarf);
+      } else {
+        dwarf.status = 'ready';
+        dwarf.task = null;
+      }
     } else if (!dwarf.path.length) {
       const path = findPath(ctx.grid, dwarfTile(dwarf), targetTile);
       if (path) dwarf.path = path;
     }
   } else if (dwarf.status === 'fighting') {
-    setReady(dwarf);
+    restoreInterruptedTask(dwarf);
   }
 }
 
@@ -824,6 +851,8 @@ export function setAlarm(dwarfs, grid, target) {
     if (dwarf.status === 'resting' || dwarf.status === 'eating' || dwarf.status === 'unconscious') continue;
     const path = findPath(grid, dwarfTile(dwarf), target);
     if (!path) continue;
+    saveInterruptedTask(dwarf);
+    dwarf.interruptedAlarm = true;
     dwarf.task = { type: 'alarm', target };
     dwarf.path = path;
     dwarf.status = 'working';
