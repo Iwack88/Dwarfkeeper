@@ -372,7 +372,9 @@ function updateRest(dwarf, dt) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
-  if (!dwarf.bed) dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
+  if (!dwarf.bed && needsRest(dwarf)) {
+    dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
+  }
   if (dwarf.status === 'ready') tryStartRest(dwarf, grid);
   if (dwarf.status === 'resting') {
     updateRest(dwarf, dt);
