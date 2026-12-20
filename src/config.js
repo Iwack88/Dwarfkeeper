@@ -105,7 +105,7 @@ export const ROOMS = {
 };
 export const TREASURY_SIZE = 4;
 
-export const START_GOLD = 50;
+export const START_GOLD = 500;
 export const BED_BUILD_TIME = 3; // Sekunden, bis ein Zwerg sein Bett gebaut hat
 
 export const EXHAUSTION_PER_WORK_SEC = 0.2; // Erschöpfung pro Sekunde Arbeit (5x langsamer)

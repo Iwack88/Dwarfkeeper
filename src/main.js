@@ -29,7 +29,11 @@ const notificationsList = document.getElementById('notifications-list');
 const notificationsButton = document.getElementById('btn-notifications');
 
 function notify(text, dwarfId = null) {
-  if (!text) return;
+  if (text && typeof text === 'object') {
+    dwarfId = text.dwarfId ?? dwarfId;
+    text = text.text;
+  }
+  if (typeof text !== 'string' || !text.trim()) return;
   notifications.unshift({ id: nextNotificationId++, text, dwarfId, unseen: true });
   renderNotifications();
 }

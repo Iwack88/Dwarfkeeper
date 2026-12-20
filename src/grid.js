@@ -130,6 +130,46 @@ export function claim(tile) {
   return true;
 }
 
+export function claimConnectedRoom(grid, x, y) {
+  const first = getTile(grid, x, y);
+  if (!first) return 0;
+  const targetRoom = first.type === 'gate' || first.type === 'gate_owned'
+    ? 'gate'
+    : TILE_TYPES[first.type].kind === 'room'
+      ? TILE_TYPES[first.type].room
+      : null;
+  if (!targetRoom) return 0;
+  let claimed = 0;
+  const key = (cx, cy) => cy * grid.size + cx;
+  const seen = new Set([key(x, y)]);
+  const queue = [{ x, y }];
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    const tile = getTile(grid, c.x, c.y);
+    if (!tile) continue;
+    if (tile.type === 'gate') {
+      tile.type = 'gate_owned';
+      tile.gateOwned = true;
+      claimed++;
+    } else if (tile.type === 'gate_owned') {
+      tile.gateOwned = true;
+    } else {
+      continue;
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = c.x + dx;
+      const ny = c.y + dy;
+      const k = key(nx, ny);
+      if (seen.has(k)) continue;
+      const neighbor = getTile(grid, nx, ny);
+      if (!neighbor || (neighbor.type !== 'gate' && neighbor.type !== 'gate_owned')) continue;
+      seen.add(k);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return claimed;
+}
+
 export function canBuildRoom(tile) {
   return tile.type === ROOM_BASE;
 }

@@ -1,6 +1,6 @@
 import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_EAT_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
-import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
+import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -586,6 +586,9 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
     }
   } else {
     claim(tile);
+    if (order.type === 'claim' && tile.type === 'gate_owned') {
+      claimConnectedRoom(grid, order.x, order.y);
+    }
   }
   orders.delete(orderKey(grid, order.x, order.y));
   setReady(dwarf);
