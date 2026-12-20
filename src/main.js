@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
@@ -102,6 +102,7 @@ function screenToTile(sx, sy) {
 
 function draw() {
   const t = tilePx();
+  rebuildVisibleTiles();
   ctx.fillStyle = '#1b1b1f';
   ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
   const x0 = Math.max(0, Math.floor(-cam.x / t));
@@ -112,6 +113,13 @@ function draw() {
     for (let x = x0; x <= x1; x++) {
       ctx.fillStyle = TILE_TYPES[grid.tiles[y][x].type].color;
       ctx.fillRect(cam.x + x * t, cam.y + y * t, t + 0.5, t + 0.5);
+      if (grid.tiles[y][x].type === 'gate' && t >= 12) {
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `${Math.max(8, t * 0.5)}px sans-serif`;
+        ctx.fillText('🚪', cam.x + (x + 0.5) * t, cam.y + (y + 0.5) * t);
+      }
       const vein = TILE_TYPES[grid.tiles[y][x].type].vein;
       if (vein) drawVeins(cam.x + x * t, cam.y + y * t, t, x, y, vein);
     }
@@ -151,6 +159,14 @@ function draw() {
     ctx.strokeStyle = '#ffd34d';
     ctx.lineWidth = 3;
     ctx.strokeRect(cam.x + selected.x * t, cam.y + selected.y * t, t, t);
+  }
+  ctx.fillStyle = '#050507';
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (!visibleTiles.has(y * grid.size + x)) {
+        ctx.fillRect(cam.x + x * t, cam.y + y * t, t + 0.5, t + 0.5);
+      }
+    }
   }
 }
 
@@ -198,8 +214,33 @@ function drawTreasuryGold(px, py, t, tile) {
 
 const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
-  return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
+  if (!tile) return false;
+  if (TILE_TYPES[tile.type].kind === 'claimed') return true;
+  return TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
 };
+
+let visibleTiles = new Set();
+
+function rebuildVisibleTiles() {
+  visibleTiles = new Set();
+  const addSight = (cx, cy) => {
+    for (let dy = -GATE_SIGHT_RANGE; dy <= GATE_SIGHT_RANGE; dy++) {
+      for (let dx = -GATE_SIGHT_RANGE; dx <= GATE_SIGHT_RANGE; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x >= 0 && y >= 0 && x < grid.size && y < grid.size) visibleTiles.add(y * grid.size + x);
+      }
+    }
+  };
+  for (const d of dwarfs) addSight(Math.floor(d.x), Math.floor(d.y));
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      const tile = grid.tiles[y][x];
+      const kind = TILE_TYPES[tile.type].kind;
+      if (kind === 'claimed' || (kind === 'room' && TILE_TYPES[tile.type].room !== 'gate')) addSight(x, y);
+    }
+  }
+}
 
 // Steinboden mit hellerer Steinmauer an allen Seiten, die nicht an ein eroberte Nachbar-Tile grenzen.
 // Ecken: außen (zwei Mauern treffen sich) und innen (beide Nachbarn erobert, Diagonale nicht).
@@ -298,6 +339,7 @@ function roomParts(room) {
   const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
   if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
+  if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges}`);
   return parts;
 }
 
@@ -667,15 +709,66 @@ const roomsPanel = document.getElementById('rooms');
 const roomsList = document.getElementById('rooms-list');
 let roomsTimer = null;
 const roomTexts = new Map(); // Seed-Tile-Key -> { el, seed }
+const roomRecruitButtons = new Map();
 
 function roomSummary(room) {
   const parts = roomParts(room);
   return `${room.tiles.length} Felder · ${parts.join('  ')}`;
 }
 
+function withdrawTreasureGold(amount) {
+  let left = amount;
+  let availableGold = 0;
+  for (const row of grid.tiles) {
+    for (const tile of row) {
+      if (TILE_TYPES[tile.type].room !== 'treasury') continue;
+      availableGold += Math.max(0, (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0));
+    }
+  }
+  if (availableGold < amount) return false;
+  for (const row of grid.tiles) {
+    for (const tile of row) {
+      if (left <= 0) break;
+      if (TILE_TYPES[tile.type].room !== 'treasury') continue;
+      const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
+      if (available <= 0) continue;
+      const take = Math.min(available, left);
+      tile.stored.gold -= take;
+      left -= take;
+    }
+  }
+  if (left > 0) return false;
+  stock.gold = Math.max(0, (stock.gold ?? 0) - amount);
+  return true;
+}
+
+function recruitDigger(room) {
+  const cost = ROOMS.gate.recruitCost.gold;
+  if (!room.gate || room.gate.charges <= 0) {
+    info.textContent = 'Das Tor hat keine Aufladungen mehr';
+    return;
+  }
+  if (!withdrawTreasureGold(cost)) {
+    notify(`Anwerbung fehlgeschlagen: nicht genug Gold (${cost} benötigt)`);
+    return;
+  }
+  for (const c of room.tiles) {
+    const tile = grid.tiles[c.y][c.x];
+    if (tile.gateCharges) {
+      tile.gateCharges.digger -= 1;
+    }
+  }
+  const seed = room.tiles[Math.floor(room.tiles.length / 2)];
+  dwarfs.push(createDwarf('digger', seed.x, seed.y));
+  notify(`Ein neuer Digger wurde angeworben (${cost} Gold)`);
+  refreshRooms();
+  closeRooms();
+}
+
 function renderRooms() {
   roomsList.replaceChildren();
   roomTexts.clear();
+  roomRecruitButtons.clear();
   const rooms = listRooms(grid);
   for (const [type, def] of Object.entries(ROOMS)) {
     const members = rooms.filter((r) => r.type === type);
@@ -695,6 +788,15 @@ function renderRooms() {
       b.addEventListener('click', () => focusRoom(room.seed));
       roomsList.append(b);
       roomTexts.set(room.seed.y * grid.size + room.seed.x, { el: small, seed: room.seed });
+      if (room.type === 'gate') {
+        const recruit = document.createElement('button');
+        recruit.type = 'button';
+        recruit.className = 'creature';
+        recruit.textContent = `Digger anwerben · 50 Gold · ${room.gate?.charges ?? 0} übrig`;
+        recruit.addEventListener('click', () => recruitDigger(getRoom(grid, room.seed.x, room.seed.y)));
+        roomsList.append(recruit);
+        roomRecruitButtons.set(room.seed.y * grid.size + room.seed.x, recruit);
+      }
     }
   }
 }
@@ -703,6 +805,12 @@ function refreshRooms() {
   for (const { el, seed } of roomTexts.values()) {
     const room = getRoom(grid, seed.x, seed.y);
     if (room) el.textContent = roomSummary(room);
+  }
+  for (const [key, button] of roomRecruitButtons) {
+    const y = Math.floor(key / grid.size);
+    const x = key % grid.size;
+    const room = getRoom(grid, x, y);
+    button.textContent = `Digger anwerben · 50 Gold · ${room?.gate?.charges ?? 0} übrig`;
   }
 }
 

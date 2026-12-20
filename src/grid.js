@@ -31,6 +31,26 @@ export function createGrid(size = GRID_SIZE) {
       gold -= put;
     }
   }
+  // Zufälliges Tor nahe der Basis (3x3 Raum)
+  const gateSize = 3;
+  const side = Math.floor(Math.random() * 4);
+  let gx = start + Math.floor((BASE_SIZE - gateSize) / 2);
+  let gy = start + Math.floor((BASE_SIZE - gateSize) / 2);
+  if (side === 0) gy = start - gateSize - 3;
+  if (side === 1) gy = start + BASE_SIZE + 3;
+  if (side === 2) gx = start - gateSize - 3;
+  if (side === 3) gx = start + BASE_SIZE + 3;
+  gx = Math.max(1, Math.min(size - gateSize - 1, gx));
+  gy = Math.max(1, Math.min(size - gateSize - 1, gy));
+  for (let y = gy; y < gy + gateSize; y++) {
+    for (let x = gx; x < gx + gateSize; x++) {
+      tiles[y][x] = {
+        type: 'gate',
+        gateLevel: 1,
+        gateCharges: { digger: ROOMS.gate.recruitCharges.digger },
+      };
+    }
+  }
   scatterClusters(tiles, size, 'gold', GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX);
   return { size, tiles };
 }
@@ -156,7 +176,14 @@ export function getRoom(grid, x, y) {
     total: tiles.length * mushroomSlots,
     ready: tiles.filter((c) => grid.tiles[c.y][c.x].mushroomReady).length,
   } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms };
+  const gateTile = roomType === 'gate'
+    ? tiles.map((c) => grid.tiles[c.y][c.x]).find((tile) => tile.gateLevel)
+    : null;
+  const gate = gateTile ? {
+    level: gateTile.gateLevel,
+    charges: gateTile.gateCharges?.digger ?? 0,
+  } : null;
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, gate };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

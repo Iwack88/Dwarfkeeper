@@ -30,6 +30,7 @@ export const TILE_TYPES = {
   treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
+  gate: { name: 'Tor', color: '#8a6d45', kind: 'room', room: 'gate' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
@@ -99,6 +100,7 @@ export const ROOMS = {
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Schatzkammer/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
   mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
+  gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5 } },
 };
 export const TREASURY_SIZE = 4;
 
@@ -120,3 +122,4 @@ export const HUNGER_EAT_AT = 30;
 export const HUNGER_RESTORE = 60;
 export const MUSHROOM_GROW_TIME = 60;
 export const MUSHROOM_EAT_TIME = 3;
+export const GATE_SIGHT_RANGE = 4;
