@@ -21,6 +21,7 @@ const items = new Map(); // liegende Ressourcen: Tile-Key -> { x, y, resource, a
 const stock = { gold: START_GOLD };
 let buildType = null; // gewählter Raumtyp im Baumodus
 const stockEl = document.getElementById('stock');
+const paydayFill = document.getElementById('payday-fill');
 
 const notifications = [];
 let nextNotificationId = 1;
@@ -441,6 +442,8 @@ function loop(now) {
     startPayday(dwarfs);
     notify('Zahltag: Die Zwerge gehen zur Schatzkammer');
   }
+  const paydayProgress = Math.min(1, Math.max(0, 1 - paydayTimer / PAYDAY_INTERVAL));
+  paydayFill.style.width = `${paydayProgress * 100}%`;
   if (assignTimer <= 0) {
     assignTimer = 0.5;
     assignTasks(dwarfs, { grid, orders, stock, items, notify });
