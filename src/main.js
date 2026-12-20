@@ -423,6 +423,7 @@ let paydayTimer = PAYDAY_INTERVAL;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  updateRecruitButton();
   for (const row of grid.tiles) {
     for (const tile of row) {
       if (TILE_TYPES[tile.type].room !== 'mushroom_farm' || tile.mushroomReady) continue;
@@ -745,7 +746,18 @@ function withdrawTreasureGold(amount) {
 
 const recruitPanel = document.getElementById('recruit');
 const recruitList = document.getElementById('recruit-list');
+const recruitButton = document.getElementById('btn-recruit');
 let recruitRoomSeed = null;
+
+function findOwnedGate() {
+  return listRooms(grid).find((room) => room.type === 'gate' && room.gate?.owned);
+}
+
+function updateRecruitButton() {
+  const ownedGate = findOwnedGate();
+  recruitButton.hidden = !ownedGate;
+  if (ownedGate) recruitButton.title = `${ownedGate.gate.charges} Digger-Aufladung(en) verfügbar`;
+}
 
 function openRecruitWindow(seed) {
   recruitRoomSeed = seed;
@@ -798,6 +810,7 @@ function recruitDigger(room) {
   const seed = room.tiles[Math.floor(room.tiles.length / 2)];
   dwarfs.push(createDwarf('digger', seed.x, seed.y));
   notify(`Ein neuer Digger wurde angeworben (${cost} Gold)`);
+  updateRecruitButton();
   refreshRooms();
   closeRooms();
 }
@@ -939,4 +952,13 @@ document.getElementById('notifications-close').addEventListener('click', () => {
 
 document.getElementById('recruit-close').addEventListener('click', () => {
   recruitPanel.hidden = true;
+});
+
+recruitButton.addEventListener('click', () => {
+  const gate = findOwnedGate();
+  if (!gate) {
+    recruitButton.hidden = true;
+    return;
+  }
+  openRecruitWindow(gate.seed);
 });
