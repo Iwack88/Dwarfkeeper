@@ -111,3 +111,6 @@ export const RECOVERY_PER_SEC = 2; // Erholung pro Sekunde im Bett
 export const MORALE_LOSS_NO_BED = 1; // Moral pro Sekunde ohne Bett
 export const MORALE_ANGRY_BELOW = 30; // darunter zeigt der Zwerg ein wütendes Icon
 export const MORALE_MAX = 100;
+
+export const PAYDAY_INTERVAL = 300; // alle 5 Minuten
+export const PAYDAY_MORALE_LOST = 10; // Moralverlust pro nicht ausgezahltem Gehalt

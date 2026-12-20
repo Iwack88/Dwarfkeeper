@@ -1,7 +1,7 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
+import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -314,17 +314,29 @@ function stockText() {
 
 let last = performance.now();
 let assignTimer = 0;
+let paydayTimer = PAYDAY_INTERVAL;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   assignTimer -= dt;
+  paydayTimer -= dt;
+  if (paydayTimer <= 0) {
+    paydayTimer = PAYDAY_INTERVAL;
+    startPayday(dwarfs);
+  }
   if (assignTimer <= 0) {
     assignTimer = 0.5;
-    assignTasks(dwarfs, { grid, orders, items });
+    assignTasks(dwarfs, { grid, orders, stock, items });
   }
-  for (const d of dwarfs) {
+  for (let i = dwarfs.length - 1; i >= 0; i--) {
+    const d = dwarfs[i];
     updateDwarfBrain(d, { grid, orders, stock, items }, dt);
     updateDwarf(d, dt);
+    if (d.morale <= 0) {
+      if (d.task?.order) d.task.order.assignee = null;
+      dwarfs.splice(i, 1);
+      if (selectedDwarf === d) selectedDwarf = null;
+    }
   }
   if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);
   else if (selectedRoomSeed) {
