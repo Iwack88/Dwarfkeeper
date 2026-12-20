@@ -1,7 +1,7 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
-import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
+import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -16,8 +16,11 @@ const LONG_PRESS_MS = 400;
 let pressTimer = null;
 let areaStart = null;
 let areaRect = null;
+let alarmMode = false;
+let alarmMarker = null;
 const orders = new Map();
 const items = new Map(); // liegende Ressourcen: Tile-Key -> { x, y, resource, amount, assignee }
+const enemies = [];
 const stock = { gold: START_GOLD };
 let buildType = null; // gewählter Raumtyp im Baumodus
 const stockEl = document.getElementById('stock');
@@ -32,10 +35,11 @@ const notificationsButton = document.getElementById('btn-notifications');
 function notify(text, dwarfId = null) {
   if (text && typeof text === 'object') {
     dwarfId = text.dwarfId ?? dwarfId;
+    var enemyId = text.enemyId ?? null;
     text = text.text;
   }
   if (typeof text !== 'string' || !text.trim()) return;
-  notifications.unshift({ id: nextNotificationId++, text, dwarfId, unseen: true });
+  notifications.unshift({ id: nextNotificationId++, text, dwarfId, enemyId: enemyId ?? null, unseen: true });
   renderNotifications();
 }
 
@@ -55,6 +59,15 @@ function renderNotifications() {
       if (notice.dwarfId != null) {
         const dwarf = dwarfs.find((d) => d.id === notice.dwarfId);
         if (dwarf) focusDwarf(dwarf);
+      }
+      if (notice.enemyId != null) {
+        const enemy = enemies.find((e) => e.id === notice.enemyId);
+        if (enemy) {
+          cam.zoom = Math.max(cam.zoom, 1);
+          cam.x = window.innerWidth / 2 - enemy.x * tilePx();
+          cam.y = window.innerHeight / 2 - enemy.y * tilePx();
+          clampCamera();
+        }
       }
       renderNotifications();
     });
@@ -143,6 +156,7 @@ function draw() {
   drawOrders(t);
   drawRoomOutline(t);
   drawItems(t);
+  drawEnemies(t);
   drawDwarfs(t);
   if (areaRect) {
     const r = areaRect;
@@ -160,6 +174,13 @@ function draw() {
     ctx.strokeStyle = '#ffd34d';
     ctx.lineWidth = 3;
     ctx.strokeRect(cam.x + selected.x * t, cam.y + selected.y * t, t, t);
+  }
+  if (alarmMarker) {
+    ctx.strokeStyle = '#ff4b4b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cam.x + (alarmMarker.x + 0.5) * t, cam.y + (alarmMarker.y + 0.5) * t, t * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.fillStyle = '#050507';
   for (let y = y0; y <= y1; y++) {
@@ -405,6 +426,31 @@ function drawItems(t) {
   for (const i of items.values()) ctx.fillText(RESOURCE_ICONS[i.resource], cam.x + (i.x + 0.5) * t, cam.y + (i.y + 0.5) * t);
 }
 
+function drawEnemies(t) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const enemy of enemies) {
+    const cx = cam.x + enemy.x * t + t * 0.12;
+    const cy = cam.y + enemy.y * t - t * 0.12;
+    const r = t * 0.34;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#7e2f2f';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#e44b4b';
+    ctx.stroke();
+    ctx.font = `${Math.max(8, r * 1.25)}px sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(enemy.icon, cx, cy);
+    const barWidth = r * 1.6;
+    ctx.fillStyle = '#3a1a1a';
+    ctx.fillRect(cx - barWidth / 2, cy + r * 0.9, barWidth, Math.max(3, t * 0.08));
+    ctx.fillStyle = '#d64b4b';
+    ctx.fillRect(cx - barWidth / 2, cy + r * 0.9, barWidth * Math.max(0, enemy.hp / enemy.maxHp), Math.max(3, t * 0.08));
+  }
+}
+
 function drawDwarfs(t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -477,11 +523,11 @@ function loop(now) {
   paydayFill.style.width = `${paydayProgress * 100}%`;
   if (assignTimer <= 0) {
     assignTimer = 0.5;
-    assignTasks(dwarfs, { grid, orders, stock, items, notify });
+    assignTasks(dwarfs, { grid, orders, stock, items, enemies, notify });
   }
   for (let i = dwarfs.length - 1; i >= 0; i--) {
     const d = dwarfs[i];
-    updateDwarfBrain(d, { grid, orders, stock, items, notify }, dt);
+    updateDwarfBrain(d, { grid, orders, stock, items, enemies, notify }, dt);
     updateDwarf(d, dt);
     if (d.morale <= 0) {
       if (d.task?.order) d.task.order.assignee = null;
@@ -489,6 +535,10 @@ function loop(now) {
       dwarfs.splice(i, 1);
       if (selectedDwarf === d) selectedDwarf = null;
     }
+  }
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    updateGoblinCombat(enemies[i], dwarfs, { grid, enemies, notify }, dt);
+    if (enemies[i].hp <= 0) enemies.splice(i, 1);
   }
   if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);
   else if (selectedRoomSeed) {
@@ -642,6 +692,15 @@ function onAreaSelected(rect) {
 function selectAt(sx, sy) {
   const { x, y } = screenToTile(sx, sy);
   const tile = getTile(grid, x, y);
+  if (alarmMode) {
+    alarmMarker = { x, y };
+    setAlarm(dwarfs, grid, alarmMarker);
+    alarmMode = false;
+    document.getElementById('btn-alarm').classList.remove('active');
+    notify(`Alarm gesetzt bei Feld ${x}/${y}`);
+    info.textContent = 'Alarm: Kreaturen rücken zum markierten Feld aus';
+    return;
+  }
   const hit = dwarfs.find((d) => { const dt = dwarfTile(d); return dt.x === x && dt.y === y; });
   if (hit) {
     selectedRoomSeed = null;
@@ -986,6 +1045,12 @@ document.getElementById('notifications-close').addEventListener('click', () => {
 
 document.getElementById('recruit-close').addEventListener('click', () => {
   recruitPanel.hidden = true;
+});
+
+document.getElementById('btn-alarm').addEventListener('click', () => {
+  alarmMode = !alarmMode;
+  document.getElementById('btn-alarm').classList.toggle('active', alarmMode);
+  info.textContent = alarmMode ? 'Alarm: Tippe auf das Sammelfeld' : 'Alarm beendet';
 });
 
 recruitButton.addEventListener('click', () => {

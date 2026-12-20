@@ -1,6 +1,6 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_EAT_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_GROW_TIME, MUSHROOM_EAT_TIME, GATE_SIGHT_RANGE, GOBLIN_SPAWN_CHANCE, GOBLIN_MAX_HP, GOBLIN_DAMAGE, GOBLIN_MOVE_SPEED, GOBLIN_ATTACK_RANGE, DWARF_ATTACK_RANGE, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
-import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor } from 'dk/grid.js';
+import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor, findThrone, damageThrone } from 'dk/grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -24,8 +24,28 @@ export function createDwarf(role, tileX, tileY) {
     paydayPaid: false,
     bedMissingNotified: false,
     mushroomMissingNotified: false,
+    combatNotified: false,
     carrying: null, // { resource, amount }
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
+    path: [],
+  };
+}
+
+let nextGoblinId = 1;
+
+export function createGoblin(tileX, tileY) {
+  return {
+    id: nextGoblinId++,
+    name: `Goblin ${nextGoblinId - 1}`,
+    icon: '👹',
+    x: tileX + 0.5,
+    y: tileY + 0.5,
+    hp: GOBLIN_MAX_HP,
+    maxHp: GOBLIN_MAX_HP,
+    damage: GOBLIN_DAMAGE,
+    moveSpeed: GOBLIN_MOVE_SPEED,
+    attackTimer: 0,
+    status: 'fighting',
     path: [],
   };
 }
@@ -467,6 +487,7 @@ function setReady(dwarf) {
   if (dwarf.task?.order && dwarf.task.order.assignee === dwarf.id) dwarf.task.order.assignee = null;
   dwarf.task = null;
   dwarf.status = 'ready';
+  dwarf.combatNotified = false;
 }
 
 export const needsRest = (dwarf) => dwarf.exhaustion >= EXHAUSTION_MAX;
@@ -485,6 +506,126 @@ function updateRest(dwarf, dt) {
   if (dwarf.path.length) return;
   dwarf.exhaustion = Math.max(0, dwarf.exhaustion - RECOVERY_PER_SEC * dt);
   if (dwarf.exhaustion <= 0) setReady(dwarf);
+}
+
+export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
+  if (dwarf.hp <= 0) {
+    dwarf.status = 'unconscious';
+    dwarf.path = [];
+    return;
+  }
+  if (dwarf.status === 'resting' || dwarf.status === 'eating' || dwarf.status === 'unconscious') return;
+
+  const task = dwarf.task;
+  const enemiesAlive = enemies.filter((enemy) => enemy.hp > 0);
+  let target = null;
+  if (task?.type === 'fight') target = enemiesAlive.find((enemy) => enemy.id === task.enemyId);
+  if (!target && enemiesAlive.length) {
+    target = enemiesAlive
+      .filter((enemy) => Math.hypot(enemy.x - dwarf.x, enemy.y - dwarf.y) <= GATE_SIGHT_RANGE)
+      .sort((a, b) => Math.hypot(a.x - dwarf.x, a.y - dwarf.y) - Math.hypot(b.x - dwarf.x, b.y - dwarf.y))[0];
+  }
+  if (task?.type === 'alarm') target = target ?? null;
+
+  if (target) {
+    dwarf.status = 'fighting';
+    dwarf.task = { type: 'fight', enemyId: target.id };
+    if (!dwarf.combatNotified) {
+      dwarf.combatNotified = true;
+      ctx.notify?.({ text: `${dwarf.name} kämpft gegen einen Goblin`, dwarfId: dwarf.id });
+    }
+    const distance = Math.hypot(target.x - dwarf.x, target.y - dwarf.y);
+    if (distance <= DWARF_ATTACK_RANGE) {
+      dwarf.path = [];
+      dwarf.attackTimer = (dwarf.attackTimer ?? 0) - dt;
+      if (dwarf.attackTimer <= 0) {
+        target.hp -= dwarf.damage;
+        dwarf.attackTimer = 1;
+        if (target.hp <= 0) setReady(dwarf);
+      }
+      return;
+    }
+    const path = findPath(ctx.grid, dwarfTile(dwarf), dwarfTile(target));
+    if (path) dwarf.path = path;
+    return;
+  }
+
+  if (task?.type === 'alarm') {
+    const targetTile = task.target;
+    const distance = Math.hypot(targetTile.x + 0.5 - dwarf.x, targetTile.y + 0.5 - dwarf.y);
+    if (distance <= 0.6) {
+      dwarf.path = [];
+      dwarf.status = 'ready';
+      dwarf.task = null;
+    } else if (!dwarf.path.length) {
+      const path = findPath(ctx.grid, dwarfTile(dwarf), targetTile);
+      if (path) dwarf.path = path;
+    }
+  } else if (dwarf.status === 'fighting') {
+    setReady(dwarf);
+  }
+}
+
+export function updateGoblinCombat(goblin, dwarfs, ctx, dt) {
+  if (goblin.hp <= 0) return;
+  goblin.attackTimer = Math.max(0, goblin.attackTimer - dt);
+  const targets = dwarfs.filter((dwarf) => dwarf.hp > 0 && dwarf.status !== 'unconscious');
+  let target = targets
+    .sort((a, b) => Math.hypot(a.x - goblin.x, a.y - goblin.y) - Math.hypot(b.x - goblin.x, b.y - goblin.y))[0];
+
+  if (target && Math.hypot(target.x - goblin.x, target.y - goblin.y) <= GOBLIN_ATTACK_RANGE) {
+    if (goblin.attackTimer <= 0) {
+      target.hp -= goblin.damage;
+      goblin.attackTimer = 1.2;
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.status = 'unconscious';
+        target.path = [];
+        target.task = null;
+      }
+    }
+    return;
+  }
+
+  const throne = findThrone(ctx.grid);
+  if (throne) {
+    const distanceToThrone = Math.hypot(throne.x + 0.5 - goblin.x, throne.y + 0.5 - goblin.y);
+    if (distanceToThrone <= GOBLIN_ATTACK_RANGE) {
+      if (goblin.attackTimer <= 0) {
+        damageThrone(ctx.grid, goblin.damage);
+        goblin.attackTimer = 1.2;
+        if (!goblin.throneNotified) {
+          goblin.throneNotified = true;
+          ctx.notify?.({ text: 'Ein Goblin greift den Thron an' });
+        }
+      }
+      return;
+    }
+  }
+
+  let destination = throne ? { x: throne.x, y: throne.y } : null;
+  if (target && Math.hypot(target.x - goblin.x, target.y - goblin.y) <= GATE_SIGHT_RANGE) destination = dwarfTile(target);
+  if (!destination) return;
+  const path = findPath(ctx.grid, dwarfTile(goblin), destination);
+  if (!path) return;
+  goblin.path = path;
+  let budget = goblin.moveSpeed * dt;
+  while (budget > 0 && goblin.path.length) {
+    const next = goblin.path[0];
+    const tx = next.x + 0.5;
+    const ty = next.y + 0.5;
+    const dist = Math.hypot(tx - goblin.x, ty - goblin.y);
+    if (dist <= budget) {
+      goblin.x = tx;
+      goblin.y = ty;
+      budget -= dist;
+      goblin.path.shift();
+    } else {
+      goblin.x += ((tx - goblin.x) / dist) * budget;
+      goblin.y += ((ty - goblin.y) / dist) * budget;
+      budget = 0;
+    }
+  }
 }
 
 function updateEating(dwarf, task, grid, dt) {
@@ -527,10 +668,27 @@ function updatePayday(dwarf, task, ctx) {
   setReady(dwarf);
 }
 
+export function setAlarm(dwarfs, grid, target) {
+  for (const dwarf of dwarfs) {
+    if (dwarf.status === 'resting' || dwarf.status === 'eating' || dwarf.status === 'unconscious') continue;
+    const path = findPath(grid, dwarfTile(dwarf), target);
+    if (!path) continue;
+    dwarf.task = { type: 'alarm', target };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
+}
+
 // ctx: { grid, orders, stock }. Zwerge sind nicht steuerbar; Aufgaben kommen von assignTasks.
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  if (ctx.enemies) updateDwarfCombat(dwarf, ctx.enemies, ctx, dt);
+  if (dwarf.status === 'fighting' || dwarf.status === 'unconscious') {
+    if (dwarf.status === 'unconscious') dwarf.path = [];
+    return;
+  }
+  if (task?.type === 'alarm') return;
   dwarf.hunger = Math.max(0, dwarf.hunger - HUNGER_LOSS_PER_SEC * dt);
   if (dwarf.hunger <= 0) dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
   if (!dwarf.bed && needsRest(dwarf)) {
@@ -580,6 +738,11 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   if (order.progress < orderDuration(grid, order)) return;
   if (order.type === 'dig') {
     const resource = dig(tile);
+    if (Math.random() < GOBLIN_SPAWN_CHANCE && ctx.enemies) {
+      const goblin = createGoblin(order.x, order.y);
+      ctx.enemies.push(goblin);
+      ctx.notify?.({ text: `Goblin unter Feld ${order.x}/${order.y} entdeckt`, enemyId: goblin.id });
+    }
     if (resource && storageRoomFor(resource)) {
       // Lagerbare Ressourcen bleiben auf dem Boden liegen, bis ein Zwerg sie wegträgt
       items.set(orderKey(grid, order.x, order.y), { x: order.x, y: order.y, resource, amount: RESOURCES[resource].yield ?? 1, assignee: null });
@@ -599,6 +762,10 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
 export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
+  if (task?.type === 'fight') return `${status}: kämpft gegen einen Goblin`;
+  if (task?.type === 'alarm') return dwarf.path.length
+    ? `${status}: rückt zum Alarmfeld aus`
+    : `${status}: hält Alarmposition`;
   if (dwarf.status === 'ready') return `${status}: wartet auf Aufgabe`;
   if (dwarf.status === 'resting') {
     return dwarf.path.length ? `${status}: geht zu seinem Bett` : `${status}: schläft im Bett (${Math.floor(dwarf.exhaustion)}% erschöpft)`;
