@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
@@ -297,13 +297,14 @@ function drawDwarfs(t) {
     }
     if (t >= 16) {
       ctx.font = `${Math.max(8, r * 0.8)}px sans-serif`;
+      if (d.morale < MORALE_ANGRY_BELOW) ctx.fillText('😠', cx - r * 0.8, cy - r * 0.8);
       ctx.fillText(d.status === 'resting' && d.path.length ? '🛏️' : DWARF_STATUS[d.status].icon, cx + r * 0.8, cy - r * 0.8);
     }
   }
 }
 
 function dwarfInfo(d) {
-  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${Math.floor(d.morale)}${d.morale < MORALE_ANGRY_BELOW ? ' 😠' : ''} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
 }
 
 function stockText() {

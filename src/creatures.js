@@ -1,4 +1,4 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
 import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
 
@@ -372,6 +372,7 @@ function updateRest(dwarf, dt) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  if (!dwarf.bed) dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
   if (dwarf.status === 'ready') tryStartRest(dwarf, grid);
   if (dwarf.status === 'resting') {
     updateRest(dwarf, dt);

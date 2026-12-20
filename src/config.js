@@ -107,3 +107,7 @@ export const BED_BUILD_TIME = 3; // Sekunden, bis ein Zwerg sein Bett gebaut hat
 export const EXHAUSTION_PER_WORK_SEC = 1; // Erschöpfung pro Sekunde Arbeit (inkl. Laufen zur Arbeit)
 export const EXHAUSTION_MAX = 100;
 export const RECOVERY_PER_SEC = 1; // Erholung pro Sekunde im Bett
+
+export const MORALE_LOSS_NO_BED = 1; // Moral pro Sekunde ohne Bett
+export const MORALE_ANGRY_BELOW = 30; // darunter zeigt der Zwerg ein wütendes Icon
+export const MORALE_MAX = 100;
