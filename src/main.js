@@ -460,6 +460,9 @@ function onAreaSelected(rect) {
     if (!wanted) info.textContent = 'Nur auf eroberten Feldern baubar';
     else if (built < wanted) info.textContent = `${name}: ${built}/${wanted} Felder gebaut (zu wenig Rohstoffe)`;
     else info.textContent = `${name}: ${built} Felder gebaut`;
+    const msg = info.textContent;
+    setBuildType(null);
+    info.textContent = msg;
     return;
   }
   selectedRoomSeed = null;

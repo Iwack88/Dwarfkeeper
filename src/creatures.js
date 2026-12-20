@@ -385,9 +385,9 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
     const resource = dig(tile);
     if (resource && storageRoomFor(resource)) {
       // Lagerbare Ressourcen bleiben auf dem Boden liegen, bis ein Zwerg sie wegträgt
-      items.set(orderKey(grid, order.x, order.y), { x: order.x, y: order.y, resource, amount: 1, assignee: null });
+      items.set(orderKey(grid, order.x, order.y), { x: order.x, y: order.y, resource, amount: RESOURCES[resource].yield ?? 1, assignee: null });
     } else if (resource) {
-      stock[resource] = (stock[resource] ?? 0) + 1;
+      stock[resource] = (stock[resource] ?? 0) + (RESOURCES[resource].yield ?? 1);
     }
   } else {
     claim(tile);

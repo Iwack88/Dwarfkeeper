@@ -36,7 +36,7 @@ export const TILE_TYPES = {
 };
 
 export const RESOURCES = {
-  gold: { name: 'Gold', room: 'treasury' }, // room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
+  gold: { name: 'Gold', room: 'treasury', yield: 2 }, // yield: Menge pro abgebautem Tile; room: Raum, in dem die Ressource gelagert wird; ohne room geht sie direkt ins Lager
   mushroom: { name: 'Pilz' },
   coal: { name: 'Kohle' },
   iron: { name: 'Eisen' },
@@ -94,7 +94,7 @@ export const GOLD_CLUSTER_MAX = 15;
 
 // Räume: Kapazität pro Tile und Ressource
 export const ROOMS = {
-  treasury: { name: 'Schatzkammer', color: '#ffd34d', capacity: { gold: 10 } }, // Kapazität pro Tile
+  treasury: { name: 'Schatzkammer', icon: '🪙', color: '#ffd34d', capacity: { gold: 10 }, buildable: true, tileType: 'treasury', costPerTile: { gold: 5 }, minTiles: 1 }, // Kapazität pro Tile
   // buildable: im Baumenü wählbar; costPerTile: Kosten pro Tile; slotsPerTile: Schlafplätze pro Tile
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Schatzkammer/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },

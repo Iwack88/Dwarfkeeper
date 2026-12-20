@@ -55,6 +55,10 @@ export function buildRoom(grid, stock, roomType, rect) {
   for (const c of tiles.slice(0, n)) {
     const tile = grid.tiles[c.y][c.x];
     tile.type = ROOMS[roomType].tileType;
+    if (Object.keys(ROOMS[roomType].capacity).length) {
+      tile.stored = {};
+      tile.reserved = {};
+    }
     tile.bed = null;
     tile.bedReserved = null;
   }
