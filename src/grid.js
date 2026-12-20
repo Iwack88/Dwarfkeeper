@@ -274,6 +274,13 @@ export function getRoom(grid, x, y) {
     total: tiles.length * mushroomSlots,
     ready: tiles.filter((c) => grid.tiles[c.y][c.x].mushroomReady).length,
   } : null;
+  const bedsPerRoom = ROOMS[roomType].infirmaryTilesPerBed
+    ? Math.floor(tiles.length / ROOMS[roomType].infirmaryTilesPerBed)
+    : 0;
+  const infirmaryBeds = bedsPerRoom ? {
+    total: bedsPerRoom,
+    occupied: tiles.filter((c) => grid.tiles[c.y][c.x].patientBed != null).length,
+  } : null;
   const gateTile = roomType === 'gate'
     ? tiles.map((c) => grid.tiles[c.y][c.x]).find((tile) => tile.gateLevel)
     : null;
@@ -289,7 +296,7 @@ export function getRoom(grid, x, y) {
     hp: throneTile.throneHp ?? THRONE_MAX_HP,
     maxHp: THRONE_MAX_HP,
   } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, gate, throne };
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, infirmaryBeds, gate, throne };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

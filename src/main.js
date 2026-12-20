@@ -335,6 +335,20 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.strokeStyle = '#b48be0';
         ctx.strokeRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
       }
+      if (grid.tiles[y][x].type === 'infirmary' && t >= 14) {
+        ctx.strokeStyle = '#f4b6bc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + t * 0.5, py + t * 0.25);
+        ctx.lineTo(px + t * 0.5, py + t * 0.75);
+        ctx.moveTo(px + t * 0.25, py + t * 0.5);
+        ctx.lineTo(px + t * 0.75, py + t * 0.5);
+        ctx.stroke();
+        if (grid.tiles[y][x].patientBed != null) {
+          ctx.fillStyle = '#e44b4b';
+          ctx.fillRect(px + t * 0.22, py + t * 0.18, t * 0.56, t * 0.64);
+        }
+      }
       const n = isClaimed(x, y - 1);
       const e = isClaimed(x + 1, y);
       const s = isClaimed(x, y + 1);
@@ -387,6 +401,7 @@ function roomParts(room) {
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
   if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
   if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges}`);
+  if (room.infirmaryBeds) parts.push(`🏥 ${room.infirmaryBeds.occupied}/${room.infirmaryBeds.total} Betten`);
   if (room.throne) parts.push(`👑 Thron HP ${room.throne.hp}/${room.throne.maxHp}`);
   return parts;
 }
@@ -523,11 +538,11 @@ function loop(now) {
   paydayFill.style.width = `${paydayProgress * 100}%`;
   if (assignTimer <= 0) {
     assignTimer = 0.5;
-    assignTasks(dwarfs, { grid, orders, stock, items, enemies, notify });
+    assignTasks(dwarfs, { grid, orders, stock, items, enemies, dwarfs, notify });
   }
   for (let i = dwarfs.length - 1; i >= 0; i--) {
     const d = dwarfs[i];
-    updateDwarfBrain(d, { grid, orders, stock, items, enemies, notify }, dt);
+    updateDwarfBrain(d, { grid, orders, stock, items, enemies, dwarfs, notify }, dt);
     updateDwarf(d, dt);
     if (d.morale <= 0) {
       if (d.task?.order) d.task.order.assignee = null;

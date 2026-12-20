@@ -49,6 +49,8 @@ function spend(grid, stock, cost) {
 export function buildRoom(grid, stock, roomType, rect) {
   const tiles = buildableTiles(grid, rect);
   let n = tiles.length;
+  const minimum = ROOMS[roomType].minTiles ?? 0;
+  if (n > 0 && n < minimum) return { built: 0, wanted: tiles.length };
   while (n > 0 && !canAfford(stock, costFor(roomType, n))) n--;
   if (n === 0) return { built: 0, wanted: tiles.length };
   spend(grid, stock, costFor(roomType, n));
@@ -63,6 +65,10 @@ export function buildRoom(grid, stock, roomType, rect) {
       tile.mushroomGrowth = 0;
       tile.mushroomReady = false;
       tile.mushroomReserved = null;
+    }
+    if (ROOMS[roomType].infirmaryTilesPerBed) {
+      tile.patientBed = null;
+      tile.patientBedReserved = null;
     }
     tile.bed = null;
     tile.bedReserved = null;

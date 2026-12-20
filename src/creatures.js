@@ -1,6 +1,6 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_GROW_TIME, MUSHROOM_EAT_TIME, GATE_SIGHT_RANGE, GOBLIN_SPAWN_CHANCE, GOBLIN_MAX_HP, GOBLIN_DAMAGE, GOBLIN_MOVE_SPEED, GOBLIN_ATTACK_RANGE, DWARF_ATTACK_RANGE, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_GROW_TIME, MUSHROOM_EAT_TIME, GATE_SIGHT_RANGE, GOBLIN_SPAWN_CHANCE, GOBLIN_MAX_HP, GOBLIN_DAMAGE, GOBLIN_MOVE_SPEED, GOBLIN_ATTACK_RANGE, DWARF_ATTACK_RANGE, HEAL_PER_SEC, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
-import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor, findThrone, damageThrone } from 'dk/grid.js';
+import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor, findThrone, damageThrone, getRoom } from 'dk/grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -26,6 +26,7 @@ export function createDwarf(role, tileX, tileY) {
     mushroomMissingNotified: false,
     combatNotified: false,
     carrying: null, // { resource, amount }
+    carryingPatient: null,
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
     path: [],
   };
@@ -166,12 +167,69 @@ export function assignTasks(dwarfs, ctx) {
   const free = [...orders.values()].filter((o) => !o.assignee);
   const candidates = dwarfs.filter((d) => d.status === 'ready' && !(needsRest(d) && d.bed));
   if (!candidates.length) return;
+  assignInfirmaryRescues(dwarfs, candidates, ctx);
   assignPaydays(candidates, ctx);
   assignEating(candidates.filter((d) => d.status === 'ready' && d.hunger <= HUNGER_EAT_AT), ctx);
   if (free.length) assignOrders(candidates, free, ctx);
   assignHauls(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
   assignBeds(candidates.filter((d) => d.status === 'ready' && !d.bed), ctx);
   assignAutoClaims(candidates.filter((d) => d.status === 'ready' && canDo(d, 'claim')), ctx);
+}
+
+function assignInfirmaryRescues(dwarfs, ready, ctx) {
+  const { grid } = ctx;
+  if (!ready.length) return;
+  const patients = dwarfs.filter((d) => d.status === 'unconscious' && !d.carriedBy);
+  if (!patients.length) return;
+  const beds = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (TILE_TYPES[grid.tiles[y][x].type].room !== 'infirmary') continue;
+    }
+  }
+  const seenRooms = new Set();
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (TILE_TYPES[grid.tiles[y][x].type].room !== 'infirmary') continue;
+      const room = getRoom(grid, x, y);
+      if (!room || room.tiles.length < 4) continue;
+      const roomKey = [...room.keys].sort((a, b) => a - b)[0];
+      if (seenRooms.has(roomKey)) continue;
+      seenRooms.add(roomKey);
+      const bedCount = Math.floor(room.tiles.length / 4);
+      for (let i = 0; i < bedCount; i++) {
+        const bedTile = room.tiles[i * 4];
+        const tile = grid.tiles[bedTile.y][bedTile.x];
+        if (tile.patientBedReserved || tile.patientBed) continue;
+        beds.push({ x: bedTile.x, y: bedTile.y, room });
+      }
+    }
+  }
+  if (!beds.length) return;
+  const diggers = ready.filter((d) => d.status === 'ready' && canDo(d, 'dig'));
+  const pairs = [];
+  for (const dwarf of diggers) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const patient of patients) {
+      const d = dist[Math.floor(patient.y) * grid.size + Math.floor(patient.x)];
+      if (d >= 0) pairs.push({ dwarf, patient, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, patient } of pairs) {
+    if (dwarf.status !== 'ready' || patient.status !== 'unconscious' || patient.carriedBy) continue;
+    const bed = beds.find((b) => !grid.tiles[b.y][b.x].patientBedReserved);
+    if (!bed) break;
+    const path = findPath(grid, dwarfTile(dwarf), dwarfTile(patient));
+    if (!path) continue;
+    const tile = grid.tiles[bed.y][bed.x];
+    tile.patientBedReserved = dwarf.id;
+    patient.carriedBy = dwarf.id;
+    dwarf.carryingPatient = patient.id;
+    dwarf.task = { type: 'rescue', patientId: patient.id, target: bed, phase: 'toPatient' };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
 }
 
 export function startPayday(dwarfs) {
@@ -502,6 +560,54 @@ function tryStartRest(dwarf, grid) {
   dwarf.status = 'resting';
 }
 
+function updateRescue(dwarf, task, ctx, dt) {
+  const patient = ctx.dwarfs?.find((d) => d.id === task.patientId);
+  if (!patient || patient.status !== 'unconscious') {
+    const oldTile = task.target ? getTile(ctx.grid, task.target.x, task.target.y) : null;
+    if (oldTile) oldTile.patientBedReserved = null;
+    dwarf.carryingPatient = null;
+    setReady(dwarf);
+    return;
+  }
+  if (task.phase === 'toPatient') {
+    if (dwarf.path.length) {
+      patient.x = dwarf.x;
+      patient.y = dwarf.y;
+      return;
+    }
+    const path = findPath(ctx.grid, dwarfTile(dwarf), task.target);
+    if (!path) {
+      patient.carriedBy = null;
+      dwarf.carryingPatient = null;
+      const oldTile = getTile(ctx.grid, task.target.x, task.target.y);
+      if (oldTile) oldTile.patientBedReserved = null;
+      setReady(dwarf);
+      return;
+    }
+    dwarf.path = path;
+    task.phase = 'toBed';
+    return;
+  }
+  if (dwarf.path.length) {
+    patient.x = dwarf.x;
+    patient.y = dwarf.y;
+    return;
+  }
+  const tile = getTile(ctx.grid, task.target.x, task.target.y);
+  patient.status = 'healing';
+  patient.carriedBy = null;
+  patient.infirmaryBed = { x: task.target.x, y: task.target.y };
+  patient.x = task.target.x + 0.5;
+  patient.y = task.target.y + 0.5;
+  if (tile) {
+    tile.patientBedReserved = null;
+    tile.patientBed = patient.id;
+  }
+  dwarf.carryingPatient = null;
+  ctx.notify?.({ text: `${patient.name} wurde ins Lazarett gebracht`, dwarfId: patient.id });
+  setReady(dwarf);
+}
+
 function updateRest(dwarf, dt) {
   if (dwarf.path.length) return;
   dwarf.exhaustion = Math.max(0, dwarf.exhaustion - RECOVERY_PER_SEC * dt);
@@ -683,6 +789,23 @@ export function setAlarm(dwarfs, grid, target) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  if (dwarf.status === 'healing') {
+    dwarf.hp = Math.min(dwarf.maxHp, dwarf.hp + HEAL_PER_SEC * dt);
+    if (dwarf.hp >= dwarf.maxHp) {
+      if (dwarf.infirmaryBed) {
+        const tile = getTile(grid, dwarf.infirmaryBed.x, dwarf.infirmaryBed.y);
+        if (tile?.patientBed === dwarf.id) tile.patientBed = null;
+      }
+      dwarf.infirmaryBed = null;
+      dwarf.status = 'ready';
+      ctx.notify?.({ text: `${dwarf.name} ist geheilt und wieder einsatzbereit`, dwarfId: dwarf.id });
+    }
+    return;
+  }
+  if (task?.type === 'rescue') {
+    updateRescue(dwarf, task, ctx, dt);
+    return;
+  }
   if (ctx.enemies) updateDwarfCombat(dwarf, ctx.enemies, ctx, dt);
   if (dwarf.status === 'fighting' || dwarf.status === 'unconscious') {
     if (dwarf.status === 'unconscious') dwarf.path = [];
@@ -762,6 +885,11 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
 export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
+  if (dwarf.status === 'healing') return `${status}: heilt (${Math.floor(dwarf.hp)}/${dwarf.maxHp} HP)`;
+  if (dwarf.status === 'unconscious') return `${status}: wartet auf Transport ins Lazarett`;
+  if (task?.type === 'rescue') return dwarf.path.length
+    ? `${status}: bringt einen Verletzten ins Lazarett`
+    : `${status}: lagert einen Verletzten ins Lazarett`;
   if (task?.type === 'fight') return `${status}: kämpft gegen einen Goblin`;
   if (task?.type === 'alarm') return dwarf.path.length
     ? `${status}: rückt zum Alarmfeld aus`
