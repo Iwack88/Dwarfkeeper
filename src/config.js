@@ -105,17 +105,17 @@ export const TREASURY_SIZE = 4;
 export const START_GOLD = 50;
 export const BED_BUILD_TIME = 3; // Sekunden, bis ein Zwerg sein Bett gebaut hat
 
-export const EXHAUSTION_PER_WORK_SEC = 1; // Erschöpfung pro Sekunde Arbeit (inkl. Laufen zur Arbeit)
+export const EXHAUSTION_PER_WORK_SEC = 0.2; // Erschöpfung pro Sekunde Arbeit (5x langsamer)
 export const EXHAUSTION_MAX = 100;
 export const RECOVERY_PER_SEC = 2; // Erholung pro Sekunde im Bett
 
-export const MORALE_LOSS_NO_BED = 1; // Moral pro Sekunde ohne Bett
+export const MORALE_LOSS_NO_BED = 0.2; // Moral pro Sekunde bei unerfülltem Schlaf-/Hungerbedarf (5x langsamer)
 export const MORALE_ANGRY_BELOW = 30; // darunter zeigt der Zwerg ein wütendes Icon
 export const MORALE_MAX = 100;
 
 export const PAYDAY_INTERVAL = 300; // alle 5 Minuten
 export const PAYDAY_MORALE_LOST = 10; // Moralverlust pro nicht ausgezahltem Gehalt
-export const HUNGER_LOSS_PER_SEC = 1 / 30; // Hunger fällt in ca. 50 Minuten auf 0
+export const HUNGER_LOSS_PER_SEC = 1 / 150; // Hunger fällt in ca. 250 Minuten auf 0 (5x langsamer)
 export const HUNGER_EAT_AT = 30;
 export const HUNGER_RESTORE = 60;
 export const MUSHROOM_GROW_TIME = 60;
