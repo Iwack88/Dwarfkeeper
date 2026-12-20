@@ -22,6 +22,7 @@ export function createDwarf(role, tileX, tileY) {
     bed: null, // { x, y } eigener Schlafplatz
     paydayDue: false,
     paydayPaid: false,
+    bedMissingNotified: false,
     carrying: null, // { resource, amount }
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
     path: [],
@@ -201,6 +202,10 @@ function assignPaydays(ready, ctx) {
     if (!dwarf.paydayDue || dwarf.status !== 'ready') continue;
     dwarf.paydayDue = false;
     dwarf.morale = Math.max(0, dwarf.morale - PAYDAY_MORALE_LOST);
+    ctx.notify?.({
+      text: `${dwarf.name} ist unglücklich: kein Gehalt erhalten (${dwarf.salary} Gold)`,
+      dwarfId: dwarf.id,
+    });
   }
 }
 
@@ -262,7 +267,17 @@ function assignBeds(ready, ctx) {
       if (TILE_TYPES[tile.type].room === 'bedroom' && tile.bed == null && tile.bedReserved == null) free.push({ x, y });
     }
   }
-  if (!free.length) return;
+  if (!free.length) {
+    for (const dwarf of ready) {
+      if (dwarf.bedMissingNotified) continue;
+      dwarf.bedMissingNotified = true;
+      ctx.notify?.({
+        text: `${dwarf.name} findet kein freies Bett`,
+        dwarfId: dwarf.id,
+      });
+    }
+    return;
+  }
   const pairs = [];
   for (const dwarf of ready) {
     const dist = distanceMap(grid, dwarfTile(dwarf));
@@ -367,6 +382,7 @@ function updateBed(dwarf, task, grid, dt) {
   tile.bed = dwarf.id;
   tile.bedReserved = null;
   dwarf.bed = { x: task.target.x, y: task.target.y };
+  dwarf.bedMissingNotified = false;
   setReady(dwarf);
 }
 
@@ -430,6 +446,10 @@ function updatePayday(dwarf, task, ctx) {
   const available = (tile?.stored?.gold ?? 0) - (tile?.reserved?.gold ?? 0) + task.salary;
   if (!tile || available < task.salary) {
     dwarf.morale = Math.max(0, dwarf.morale - PAYDAY_MORALE_LOST);
+    ctx.notify?.({
+      text: `${dwarf.name} ist unglücklich: kein Gehalt erhalten (${task.salary} Gold)`,
+      dwarfId: dwarf.id,
+    });
     setReady(dwarf);
     return;
   }

@@ -22,6 +22,55 @@ const stock = { gold: START_GOLD };
 let buildType = null; // gewählter Raumtyp im Baumodus
 const stockEl = document.getElementById('stock');
 
+const notifications = [];
+let nextNotificationId = 1;
+const notificationsPanel = document.getElementById('notifications');
+const notificationsList = document.getElementById('notifications-list');
+const notificationsButton = document.getElementById('btn-notifications');
+
+function notify(text, dwarfId = null) {
+  notifications.unshift({ id: nextNotificationId++, text, dwarfId, unseen: true });
+  renderNotifications();
+}
+
+function renderNotifications() {
+  notificationsList.replaceChildren();
+  const unseen = notifications.some((n) => n.unseen);
+  notificationsButton.classList.toggle('unseen', unseen);
+  for (const notice of notifications) {
+    const row = document.createElement('div');
+    row.className = `notification${notice.unseen ? ' unseen' : ''}`;
+    const text = document.createElement('button');
+    text.type = 'button';
+    text.className = 'notice-text';
+    text.textContent = notice.text;
+    text.addEventListener('click', () => {
+      notice.unseen = false;
+      if (notice.dwarfId != null) {
+        const dwarf = dwarfs.find((d) => d.id === notice.dwarfId);
+        if (dwarf) focusDwarf(dwarf);
+      }
+      renderNotifications();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'notice-delete';
+    remove.textContent = '✕';
+    remove.addEventListener('click', () => {
+      const index = notifications.findIndex((n) => n.id === notice.id);
+      if (index >= 0) notifications.splice(index, 1);
+      renderNotifications();
+    });
+    row.append(text, remove);
+    notificationsList.append(row);
+  }
+  if (!notifications.length) {
+    const empty = document.createElement('div');
+    empty.textContent = 'Keine Nachrichten';
+    notificationsList.append(empty);
+  }
+}
+
 const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
 const dwarfs = [0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3));
 
@@ -323,17 +372,19 @@ function loop(now) {
   if (paydayTimer <= 0) {
     paydayTimer = PAYDAY_INTERVAL;
     startPayday(dwarfs);
+    notify('Zahltag: Die Zwerge gehen zur Schatzkammer');
   }
   if (assignTimer <= 0) {
     assignTimer = 0.5;
-    assignTasks(dwarfs, { grid, orders, stock, items });
+    assignTasks(dwarfs, { grid, orders, stock, items, notify });
   }
   for (let i = dwarfs.length - 1; i >= 0; i--) {
     const d = dwarfs[i];
-    updateDwarfBrain(d, { grid, orders, stock, items }, dt);
+    updateDwarfBrain(d, { grid, orders, stock, items, notify }, dt);
     updateDwarf(d, dt);
     if (d.morale <= 0) {
       if (d.task?.order) d.task.order.assignee = null;
+      notify(`${d.name} hat keine Moral mehr und verlässt das Reich`, d.id);
       dwarfs.splice(i, 1);
       if (selectedDwarf === d) selectedDwarf = null;
     }
@@ -576,6 +627,7 @@ function focusDwarf(d) {
   cam.y = window.innerHeight / 2 - d.y * tilePx();
   clampCamera();
   closeCreatures();
+  notificationsPanel.hidden = true;
 }
 
 document.getElementById('btn-creatures').addEventListener('click', () => {
@@ -696,4 +748,17 @@ buildBtn.addEventListener('click', () => {
   closeRooms();
   renderBuildMenu();
   buildMenu.hidden = !buildMenu.hidden;
+});
+
+notificationsButton.addEventListener('click', () => {
+  closeCreatures();
+  closeRooms();
+  buildMenu.hidden = true;
+  for (const notice of notifications) notice.unseen = false;
+  renderNotifications();
+  notificationsPanel.hidden = false;
+});
+
+document.getElementById('notifications-close').addEventListener('click', () => {
+  notificationsPanel.hidden = true;
 });
