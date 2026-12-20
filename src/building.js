@@ -59,6 +59,11 @@ export function buildRoom(grid, stock, roomType, rect) {
       tile.stored = {};
       tile.reserved = {};
     }
+    if (ROOMS[roomType].mushroomSlotsPerTile) {
+      tile.mushroomGrowth = 0;
+      tile.mushroomReady = false;
+      tile.mushroomReserved = null;
+    }
     tile.bed = null;
     tile.bedReserved = null;
   }

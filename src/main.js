@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, dwarfTile, updateDwarf, updateDwarfBrain, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
@@ -226,6 +226,18 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.stroke();
       }
       if (grid.tiles[y][x].type === 'treasury') drawTreasuryGold(px, py, t, grid.tiles[y][x]);
+      if (grid.tiles[y][x].type === 'mushroom_farm' && t >= 14) {
+        const mushroom = grid.tiles[y][x];
+        if (mushroom.mushroomReady) {
+          ctx.font = `${Math.max(8, t * 0.42)}px sans-serif`;
+          ctx.fillStyle = '#fff';
+          ctx.fillText('🍄', px + t / 2, py + t * 0.58);
+        } else {
+          const growth = Math.min(1, (mushroom.mushroomGrowth ?? 0) / MUSHROOM_GROW_TIME);
+          ctx.fillStyle = 'rgba(180, 106, 179, 0.85)';
+          ctx.fillRect(px + t * 0.25, py + t * 0.72, t * 0.5 * growth, Math.max(2, t * 0.08));
+        }
+      }
       if (grid.tiles[y][x].bed != null && t >= 14) {
         ctx.fillStyle = '#7a3b3b';
         ctx.fillRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
@@ -285,6 +297,7 @@ function drawOrders(t) {
 function roomParts(room) {
   const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
+  if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
   return parts;
 }
 
@@ -353,7 +366,7 @@ function drawDwarfs(t) {
 }
 
 function dwarfInfo(d) {
-  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${Math.floor(d.morale)}${d.morale < MORALE_ANGRY_BELOW ? ' 😠' : ''} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${Math.floor(d.hunger)} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${Math.floor(d.morale)}${d.morale < MORALE_ANGRY_BELOW ? ' 😠' : ''} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
 }
 
 function stockText() {
@@ -367,6 +380,16 @@ let paydayTimer = PAYDAY_INTERVAL;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  for (const row of grid.tiles) {
+    for (const tile of row) {
+      if (TILE_TYPES[tile.type].room !== 'mushroom_farm' || tile.mushroomReady) continue;
+      tile.mushroomGrowth = (tile.mushroomGrowth ?? 0) + dt;
+      if (tile.mushroomGrowth >= MUSHROOM_GROW_TIME) {
+        tile.mushroomGrowth = MUSHROOM_GROW_TIME;
+        tile.mushroomReady = true;
+      }
+    }
+  }
   assignTimer -= dt;
   paydayTimer -= dt;
   if (paydayTimer <= 0) {

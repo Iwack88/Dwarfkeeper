@@ -21,7 +21,6 @@ export const TILE_TYPES = {
   earth: { name: 'Erde', color: '#6b4a2f', kind: 'minable', digTime: 10 },
   rock: { name: 'Fels', color: '#7a7a80', kind: 'minable', digTime: 30 },
   gold: { name: 'Gold', color: '#6b4a2f', vein: '#f0c93a', kind: 'minable', digTime: 15, resource: 'gold' },
-  mushroom: { name: 'Pilz', color: '#b06ab3', kind: 'minable', digTime: 40, resource: 'mushroom' },
   coal: { name: 'Kohle', color: '#2a2a2e', kind: 'minable', digTime: 50, resource: 'coal' },
   iron: { name: 'Eisen', color: '#a9654a', kind: 'minable', digTime: 60, resource: 'iron' },
   mithril: { name: 'Mithril', color: '#5cc8d8', kind: 'minable', digTime: 120, resource: 'mithril' },
@@ -30,6 +29,7 @@ export const TILE_TYPES = {
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
   treasury: { name: 'Schatzkammer', color: '#6b5a35', kind: 'room', room: 'treasury' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
+  mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
   water: { name: 'Wasser', color: '#2f5f9e', kind: 'blocked', special: true },
   lava: { name: 'Lava', color: '#e2491b', kind: 'blocked', special: true },
@@ -98,6 +98,7 @@ export const ROOMS = {
   // buildable: im Baumenü wählbar; costPerTile: Kosten pro Tile; slotsPerTile: Schlafplätze pro Tile
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Schatzkammer/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
+  mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
 };
 export const TREASURY_SIZE = 4;
 
@@ -114,3 +115,8 @@ export const MORALE_MAX = 100;
 
 export const PAYDAY_INTERVAL = 300; // alle 5 Minuten
 export const PAYDAY_MORALE_LOST = 10; // Moralverlust pro nicht ausgezahltem Gehalt
+export const HUNGER_LOSS_PER_SEC = 1 / 30; // Hunger fällt in ca. 50 Minuten auf 0
+export const HUNGER_EAT_AT = 30;
+export const HUNGER_RESTORE = 60;
+export const MUSHROOM_GROW_TIME = 60;
+export const MUSHROOM_EAT_TIME = 3;

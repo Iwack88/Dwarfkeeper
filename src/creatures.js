@@ -1,4 +1,4 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_EAT_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
 import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
 
@@ -23,6 +23,7 @@ export function createDwarf(role, tileX, tileY) {
     paydayDue: false,
     paydayPaid: false,
     bedMissingNotified: false,
+    mushroomMissingNotified: false,
     carrying: null, // { resource, amount }
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
     path: [],
@@ -146,6 +147,7 @@ export function assignTasks(dwarfs, ctx) {
   const candidates = dwarfs.filter((d) => d.status === 'ready' && !(needsRest(d) && d.bed));
   if (!candidates.length) return;
   assignPaydays(candidates, ctx);
+  assignEating(candidates.filter((d) => d.status === 'ready' && d.hunger <= HUNGER_EAT_AT), ctx);
   if (free.length) assignOrders(candidates, free, ctx);
   assignHauls(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
   assignBeds(candidates.filter((d) => d.status === 'ready' && !d.bed), ctx);
@@ -154,6 +156,45 @@ export function assignTasks(dwarfs, ctx) {
 
 export function startPayday(dwarfs) {
   for (const dwarf of dwarfs) dwarf.paydayDue = true;
+}
+
+function assignEating(ready, ctx) {
+  const { grid } = ctx;
+  if (!ready.length) return;
+  const ripe = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      const tile = grid.tiles[y][x];
+      if (TILE_TYPES[tile.type].room === 'mushroom_farm' && tile.mushroomReady) ripe.push({ x, y });
+    }
+  }
+  const pairs = [];
+  for (const dwarf of ready) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const target of ripe) {
+      const d = dist[target.y * grid.size + target.x];
+      if (d >= 0) pairs.push({ dwarf, target, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, target } of pairs) {
+    if (dwarf.status !== 'ready' || dwarf.hunger > HUNGER_EAT_AT) continue;
+    const tile = grid.tiles[target.y][target.x];
+    if (!tile.mushroomReady || tile.mushroomReserved) continue;
+    const path = findPath(grid, dwarfTile(dwarf), target);
+    if (!path) continue;
+    tile.mushroomReserved = dwarf.id;
+    dwarf.task = { type: 'eat', target, progress: 0 };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
+  for (const dwarf of ready) {
+    if (dwarf.status !== 'ready' || dwarf.hunger > HUNGER_EAT_AT) continue;
+    if (!dwarf.mushroomMissingNotified) {
+      dwarf.mushroomMissingNotified = true;
+      ctx.notify?.({ text: `${dwarf.name} hat keinen gewachsenen Pilz zum Essen`, dwarfId: dwarf.id });
+    }
+  }
 }
 
 function assignPaydays(ready, ctx) {
@@ -440,6 +481,26 @@ function updateRest(dwarf, dt) {
   if (dwarf.exhaustion <= 0) setReady(dwarf);
 }
 
+function updateEating(dwarf, task, grid, dt) {
+  const tile = getTile(grid, task.target.x, task.target.y);
+  if (!tile || TILE_TYPES[tile.type].room !== 'mushroom_farm') {
+    if (tile) tile.mushroomReserved = null;
+    setReady(dwarf);
+    return;
+  }
+  if (dwarf.path.length) return;
+  task.progress += dt;
+  if (task.progress < MUSHROOM_EAT_TIME) return;
+  if (tile.mushroomReady) {
+    tile.mushroomReady = false;
+    tile.mushroomGrowth = 0;
+  }
+  tile.mushroomReserved = null;
+  dwarf.hunger = Math.min(100, dwarf.hunger + HUNGER_RESTORE);
+  dwarf.mushroomMissingNotified = false;
+  setReady(dwarf);
+}
+
 function updatePayday(dwarf, task, ctx) {
   if (dwarf.path.length) return;
   const tile = getTile(ctx.grid, task.target.x, task.target.y);
@@ -464,6 +525,8 @@ function updatePayday(dwarf, task, ctx) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  dwarf.hunger = Math.max(0, dwarf.hunger - HUNGER_LOSS_PER_SEC * dt);
+  if (dwarf.hunger <= 0) dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
   if (!dwarf.bed && needsRest(dwarf)) {
     dwarf.morale = Math.max(0, dwarf.morale - MORALE_LOSS_NO_BED * dt);
   }
@@ -474,6 +537,10 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   }
   if (dwarf.status !== 'working' || !task) return;
   dwarf.exhaustion = Math.min(EXHAUSTION_MAX, dwarf.exhaustion + EXHAUSTION_PER_WORK_SEC * dt);
+  if (task.type === 'eat') {
+    updateEating(dwarf, task, grid, dt);
+    return;
+  }
   if (task.type === 'payday') {
     updatePayday(dwarf, task, ctx);
     return;
@@ -526,6 +593,11 @@ export function describeActivity(dwarf, grid) {
   if (dwarf.status === 'ready') return `${status}: wartet auf Aufgabe`;
   if (dwarf.status === 'resting') {
     return dwarf.path.length ? `${status}: geht zu seinem Bett` : `${status}: schläft im Bett (${Math.floor(dwarf.exhaustion)}% erschöpft)`;
+  }
+  if (task?.type === 'eat') {
+    return dwarf.path.length
+      ? `${status}: geht zur Pilzfarm`
+      : `${status}: isst einen Pilz (${Math.floor((task.progress / MUSHROOM_EAT_TIME) * 100)}%)`;
   }
   if (task?.type === 'payday') {
     return dwarf.path.length

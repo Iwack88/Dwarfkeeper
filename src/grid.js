@@ -151,7 +151,12 @@ export function getRoom(grid, x, y) {
   }
   const perTile = ROOMS[roomType].slotsPerTile;
   const slots = perTile ? { total: tiles.length * perTile, used: tiles.filter((c) => grid.tiles[c.y][c.x].bed != null).length } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots };
+  const mushroomSlots = ROOMS[roomType].mushroomSlotsPerTile;
+  const mushrooms = mushroomSlots ? {
+    total: tiles.length * mushroomSlots,
+    ready: tiles.filter((c) => grid.tiles[c.y][c.x].mushroomReady).length,
+  } : null;
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)
