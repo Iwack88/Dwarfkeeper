@@ -107,7 +107,7 @@ export const ROOMS = {
   gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5 } },
 };
 export const THRONE_SIZE = 8;
-export const THRONE_CORE_SIZE = 4;
+export const THRONE_CORE_SIZE = 2;
 export const THRONE_MAX_HP = 100;
 
 export const START_GOLD = 500;
