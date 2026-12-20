@@ -18,13 +18,13 @@ export const ROOM_BASE = 'claimed';
 
 // resource = liefert beim Abbau diese Ressource; special = Sonder-Tile
 export const TILE_TYPES = {
-  earth: { name: 'Erde', color: '#6b4a2f', kind: 'minable', digTime: 10 },
-  rock: { name: 'Fels', color: '#7a7a80', kind: 'minable', digTime: 30 },
-  gold: { name: 'Gold', color: '#6b4a2f', vein: '#f0c93a', kind: 'minable', digTime: 15, resource: 'gold' },
-  coal: { name: 'Kohle', color: '#2a2a2e', kind: 'minable', digTime: 50, resource: 'coal' },
-  iron: { name: 'Eisen', color: '#a9654a', kind: 'minable', digTime: 60, resource: 'iron' },
-  mithril: { name: 'Mithril', color: '#5cc8d8', kind: 'minable', digTime: 120, resource: 'mithril' },
-  diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 420, resource: 'diamond' },
+  earth: { name: 'Erde', color: '#6b4a2f', kind: 'minable', digTime: 5 },
+  rock: { name: 'Fels', color: '#7a7a80', kind: 'minable', digTime: 15 },
+  gold: { name: 'Gold', color: '#6b4a2f', vein: '#f0c93a', kind: 'minable', digTime: 7.5, resource: 'gold' },
+  coal: { name: 'Kohle', color: '#2a2a2e', kind: 'minable', digTime: 25, resource: 'coal' },
+  iron: { name: 'Eisen', color: '#a9654a', kind: 'minable', digTime: 30, resource: 'iron' },
+  mithril: { name: 'Mithril', color: '#5cc8d8', kind: 'minable', digTime: 60, resource: 'mithril' },
+  diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 210, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
   treasury: { name: 'Schatzkammer', color: '#8a6d45', kind: 'room', room: 'treasury' },

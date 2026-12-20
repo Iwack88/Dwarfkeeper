@@ -25,6 +25,7 @@ export function createDwarf(role, tileX, tileY) {
     bedMissingNotified: false,
     mushroomMissingNotified: false,
     combatNotified: false,
+    idleWalkTimer: 8 + Math.random() * 12,
     carrying: null, // { resource, amount }
     carryingPatient: null,
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
@@ -160,6 +161,40 @@ function standTiles(grid, order) {
   return NEIGHBORS.map(([dx, dy]) => ({ x: order.x + dx, y: order.y + dy })).filter((c) => isWalkable(grid, c.x, c.y));
 }
 
+function assignIdleWalks(ready, ctx) {
+  const { grid } = ctx;
+  if (!ready.length) return;
+  for (const dwarf of ready) {
+    if (dwarf.status !== 'ready' || dwarf.path.length) continue;
+    dwarf.idleWalkTimer = (dwarf.idleWalkTimer ?? 8) - 0.5;
+    if (dwarf.idleWalkTimer > 0) continue;
+    const origins = [];
+    for (let y = 0; y < grid.size; y++) {
+      for (let x = 0; x < grid.size; x++) {
+        const type = TILE_TYPES[grid.tiles[y][x].type];
+        if (type.kind === 'claimed' || type.kind === 'room') {
+          if (Math.max(Math.abs(x - dwarfTile(dwarf).x), Math.abs(y - dwarfTile(dwarf).y)) <= 8) {
+            origins.push({ x, y });
+          }
+        }
+      }
+    }
+    const target = origins[Math.floor(Math.random() * origins.length)];
+    if (!target) {
+      dwarf.idleWalkTimer = 8;
+      continue;
+    }
+    const path = findPath(grid, dwarfTile(dwarf), target);
+    if (!path || !path.length) {
+      dwarf.idleWalkTimer = 8;
+      continue;
+    }
+    dwarf.task = { type: 'idle' };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
+}
+
 // Zentrale Zuweisung: Für jeden Auftrag bekommt immer der nächstgelegene Zwerg den Zuschlag,
 // der alle Kriterien erfüllt (Status bereit, passende Fähigkeit, Ziel erreichbar).
 export function assignTasks(dwarfs, ctx) {
@@ -174,6 +209,7 @@ export function assignTasks(dwarfs, ctx) {
   assignHauls(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
   assignBeds(candidates.filter((d) => d.status === 'ready' && !d.bed), ctx);
   assignAutoClaims(candidates.filter((d) => d.status === 'ready' && canDo(d, 'claim')), ctx);
+  assignIdleWalks(candidates.filter((d) => d.status === 'ready'), ctx);
 }
 
 function assignInfirmaryRescues(dwarfs, ready, ctx) {
@@ -554,6 +590,7 @@ function setReady(dwarf) {
   dwarf.task = null;
   dwarf.status = 'ready';
   dwarf.combatNotified = false;
+  dwarf.idleWalkTimer = 8 + Math.random() * 12;
 }
 
 export const needsRest = (dwarf) => dwarf.exhaustion >= EXHAUSTION_MAX;
@@ -797,6 +834,10 @@ export function setAlarm(dwarfs, grid, target) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  if (task?.type === 'idle') {
+    if (!dwarf.path.length) setReady(dwarf);
+    return;
+  }
   if (dwarf.status === 'healing') {
     dwarf.hp = Math.min(dwarf.maxHp, dwarf.hp + HEAL_PER_SEC * dt);
     if (dwarf.hp >= dwarf.maxHp) {
@@ -893,6 +934,7 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
 export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
+  if (task?.type === 'idle') return `${status}: wandert in eigenem Gebiet`;
   if (dwarf.status === 'healing') return `${status}: heilt (${Math.floor(dwarf.hp)}/${dwarf.maxHp} HP)`;
   if (dwarf.status === 'unconscious') return `${status}: wartet auf Transport ins Lazarett`;
   if (task?.type === 'rescue') return dwarf.path.length
