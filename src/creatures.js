@@ -1,4 +1,4 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
 import { getTile, dig, claim, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
 
@@ -18,6 +18,7 @@ export function createDwarf(role, tileX, tileY) {
     hp: DWARF_BASE_STATS.maxHp,
     ...DWARF_BASE_STATS,
     status: 'ready',
+    exhaustion: 0, // 0..100
     bed: null, // { x, y } eigener Schlafplatz
     carrying: null, // { resource, amount }
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
@@ -139,7 +140,7 @@ function standTiles(grid, order) {
 export function assignTasks(dwarfs, ctx) {
   const { grid, orders } = ctx;
   const free = [...orders.values()].filter((o) => !o.assignee);
-  const candidates = dwarfs.filter((d) => d.status === 'ready');
+  const candidates = dwarfs.filter((d) => d.status === 'ready' && !(needsRest(d) && d.bed));
   if (!candidates.length) return;
   if (free.length) assignOrders(candidates, free, ctx);
   assignHauls(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
@@ -349,11 +350,35 @@ function setReady(dwarf) {
   dwarf.status = 'ready';
 }
 
+export const needsRest = (dwarf) => dwarf.exhaustion >= EXHAUSTION_MAX;
+
+// Erschöpfte Zwerge mit Bett gehen schlafen, sobald sie bereit sind
+function tryStartRest(dwarf, grid) {
+  if (dwarf.status !== 'ready' || !needsRest(dwarf) || !dwarf.bed) return;
+  const path = findPath(grid, dwarfTile(dwarf), dwarf.bed);
+  if (!path) return;
+  dwarf.task = { type: 'rest' };
+  dwarf.path = path;
+  dwarf.status = 'resting';
+}
+
+function updateRest(dwarf, dt) {
+  if (dwarf.path.length) return;
+  dwarf.exhaustion = Math.max(0, dwarf.exhaustion - RECOVERY_PER_SEC * dt);
+  if (dwarf.exhaustion <= 0) setReady(dwarf);
+}
+
 // ctx: { grid, orders, stock }. Zwerge sind nicht steuerbar; Aufgaben kommen von assignTasks.
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  if (dwarf.status === 'ready') tryStartRest(dwarf, grid);
+  if (dwarf.status === 'resting') {
+    updateRest(dwarf, dt);
+    return;
+  }
   if (dwarf.status !== 'working' || !task) return;
+  dwarf.exhaustion = Math.min(EXHAUSTION_MAX, dwarf.exhaustion + EXHAUSTION_PER_WORK_SEC * dt);
   if (task.type === 'haul') {
     updateHaul(dwarf, task, ctx);
     return;
@@ -400,6 +425,9 @@ export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
   if (dwarf.status === 'ready') return `${status}: wartet auf Aufgabe`;
+  if (dwarf.status === 'resting') {
+    return dwarf.path.length ? `${status}: geht zu seinem Bett` : `${status}: schläft im Bett (${Math.floor(dwarf.exhaustion)}% erschöpft)`;
+  }
   if (task?.type === 'bed') {
     return dwarf.path.length
       ? `${status}: geht zu ${task.target.x}/${task.target.y}, um sein Bett zu bauen`

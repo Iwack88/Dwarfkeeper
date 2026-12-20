@@ -297,13 +297,13 @@ function drawDwarfs(t) {
     }
     if (t >= 16) {
       ctx.font = `${Math.max(8, r * 0.8)}px sans-serif`;
-      ctx.fillText(DWARF_STATUS[d.status].icon, cx + r * 0.8, cy - r * 0.8);
+      ctx.fillText(d.status === 'resting' && d.path.length ? '🛏️' : DWARF_STATUS[d.status].icon, cx + r * 0.8, cy - r * 0.8);
     }
   }
 }
 
 function dwarfInfo(d) {
-  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Schlaf ${d.sleep} · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${d.hunger} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${d.morale} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
 }
 
 function stockText() {
