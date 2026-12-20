@@ -1,6 +1,6 @@
 import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_EAT_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
-import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor } from 'dk/grid.js';
+import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor } from 'dk/grid.js';
 
 let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -207,7 +207,8 @@ function assignPaydays(ready, ctx) {
     for (let y = 0; y < grid.size; y++) {
       for (let x = 0; x < grid.size; x++) {
         const tile = grid.tiles[y][x];
-        if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
+        const roomType = TILE_TYPES[tile.type].room;
+        if (roomType !== 'throne_hall' && roomType !== 'treasury') continue;
         const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
         if (available < dwarf.salary) continue;
         const d = dist[y * grid.size + x];
@@ -252,14 +253,15 @@ function assignPaydays(ready, ctx) {
 
 // Findet das nächste Raum-Tile mit freier Kapazität (BFS-Distanz ab from)
 function findStorageTile(grid, from, resource) {
-  const room = storageRoomFor(resource);
-  if (!room) return null;
+  const rooms = storageRoomsFor(resource);
+  if (!rooms.length) return null;
   const dist = distanceMap(grid, from);
   let best = null;
   for (let y = 0; y < grid.size; y++) {
     for (let x = 0; x < grid.size; x++) {
       const tile = grid.tiles[y][x];
-      if (TILE_TYPES[tile.type].room !== room || freeCapacity(tile, resource) < 1) continue;
+      const roomType = TILE_TYPES[tile.type].room;
+      if (!rooms.includes(roomType) || freeCapacity(tile, resource) < 1) continue;
       const d = dist[y * grid.size + x];
       if (d >= 0 && (!best || d < best.d)) best = { x, y, d };
     }
@@ -620,7 +622,7 @@ export function describeActivity(dwarf, grid) {
     const name = RESOURCES[task.item.resource].name;
     return task.phase === 'toItem'
       ? `${status}: holt ${name} bei ${task.item.x}/${task.item.y} ab`
-      : `${status}: bringt ${name} zur ${ROOMS[storageRoomFor(task.item.resource)].name}`;
+      : `${status}: bringt ${name} in die Lagerung`;
   }
   const o = task?.order;
   if (!o) return task ? `${status}: Auftrag beendet` : status;

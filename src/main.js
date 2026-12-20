@@ -271,6 +271,9 @@ function drawClaimed(t, x0, y0, x1, y1) {
       if (grid.tiles[y][x].type === 'throne_hall' || grid.tiles[y][x].type === 'throne') {
         drawThroneGold(px, py, t, grid.tiles[y][x]);
       }
+      if (grid.tiles[y][x].type === 'treasury') {
+        drawThroneGold(px, py, t, grid.tiles[y][x]);
+      }
       if (grid.tiles[y][x].type === 'throne' && t >= 14) {
         ctx.fillStyle = '#ffd34d';
         ctx.beginPath();
@@ -754,7 +757,7 @@ function withdrawTreasureGold(amount) {
   let availableGold = 0;
   for (const row of grid.tiles) {
     for (const tile of row) {
-      if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
+      if (!['throne_hall', 'treasury'].includes(TILE_TYPES[tile.type].room)) continue;
       availableGold += Math.max(0, (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0));
     }
   }
@@ -762,7 +765,7 @@ function withdrawTreasureGold(amount) {
   for (const row of grid.tiles) {
     for (const tile of row) {
       if (left <= 0) break;
-      if (TILE_TYPES[tile.type].room !== 'throne_hall') continue;
+      if (!['throne_hall', 'treasury'].includes(TILE_TYPES[tile.type].room)) continue;
       const available = (tile.stored?.gold ?? 0) - (tile.reserved?.gold ?? 0);
       if (available <= 0) continue;
       const take = Math.min(available, left);

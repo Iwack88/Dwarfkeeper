@@ -194,6 +194,12 @@ export function storageRoomFor(resource) {
   return RESOURCES[resource]?.room ?? null;
 }
 
+export function storageRoomsFor(resource) {
+  const primary = storageRoomFor(resource);
+  if (resource === 'gold') return ['throne_hall', 'treasury'];
+  return primary ? [primary] : [];
+}
+
 export function findThrone(grid) {
   for (let y = 0; y < grid.size; y++) {
     for (let x = 0; x < grid.size; x++) {
