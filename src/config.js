@@ -106,7 +106,8 @@ export const ROOMS = {
   mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
   gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5 } },
 };
-export const THRONE_SIZE = 4;
+export const THRONE_SIZE = 8;
+export const THRONE_CORE_SIZE = 4;
 export const THRONE_MAX_HP = 100;
 
 export const START_GOLD = 500;
