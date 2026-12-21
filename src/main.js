@@ -588,15 +588,11 @@ function loop(now) {
   botDecisionTimer -= dt;
   if (botDecisionTimer <= 0) {
     botDecisionTimer = 10;
-    const nearestNeutral = enemies.find((enemy) => enemy.owner === 'neutral'
+    const neutralNearby = enemies.some((enemy) => enemy.owner === 'neutral'
       && Math.hypot(enemy.x - (grid.enemyBase.x + 4), enemy.y - (grid.enemyBase.y + 4)) <= 16);
-    if (nearestNeutral) {
-      nearestNeutral.owner = 'enemy';
-      nearestNeutral.icon = '👹';
-      nearestNeutral.name = `Gegner-Goblin ${nearestNeutral.id}`;
-      botState.diggers++;
-      botState.threat = 'Neutrale Einheit gefunden';
-      notify('Gegnerischer Bot hat eine neutrale Einheit gefunden');
+    if (neutralNearby) {
+      botState.threat = 'Feindliche Wesen erkannt';
+      notify('Gegnerischer Bot bekämpft neutrale Wesen');
     }
     if (botState.bedrooms === 0) {
       botState.bedrooms = 1;
@@ -652,7 +648,7 @@ function loop(now) {
     }
   }
   for (let i = enemies.length - 1; i >= 0; i--) {
-    updateGoblinCombat(enemies[i], dwarfs, { grid, enemies, notify }, dt);
+    updateGoblinCombat(enemies[i], dwarfs, { grid, enemies, enemyUnits: enemies, notify }, dt);
     if (enemies[i].hp <= 0) enemies.splice(i, 1);
   }
   if (selectedDwarf) info.textContent = dwarfInfo(selectedDwarf);

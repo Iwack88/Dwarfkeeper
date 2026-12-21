@@ -1076,9 +1076,13 @@ export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
 
 export function updateGoblinCombat(goblin, dwarfs, ctx, dt) {
   if (goblin.hp <= 0) return;
-  if (goblin.owner === 'neutral') return;
   goblin.attackTimer = Math.max(0, goblin.attackTimer - dt);
-  const targets = dwarfs.filter((dwarf) => dwarf.hp > 0 && dwarf.status !== 'unconscious');
+  const enemyUnits = ctx.enemyUnits ?? [];
+  const targets = goblin.owner === 'neutral'
+    ? [...dwarfs, ...enemyUnits.filter((unit) => unit.owner === 'enemy' && unit !== goblin)]
+    : goblin.owner === 'enemy'
+      ? [...dwarfs, ...enemyUnits.filter((unit) => unit.owner === 'neutral' && unit !== goblin)]
+      : [...dwarfs];
   let target = targets
     .sort((a, b) => Math.hypot(a.x - goblin.x, a.y - goblin.y) - Math.hypot(b.x - goblin.x, b.y - goblin.y))[0];
 
