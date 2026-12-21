@@ -54,7 +54,8 @@ export const WALKABLE_KINDS = ['empty', 'claimed', 'room', 'neutral'];
 
 // Rollen sind datengetrieben; abilities legt fest, wer was darf (z.B. nur Digger können graben)
 export const DWARF_ROLES = {
-  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim', 'haul'] },
+  digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim'] },
+  porter: { name: 'Träger', icon: '📦', color: '#8ab56a', abilities: ['haul', 'carry'] },
 };
 
 export const DWARF_BASE_STATS = {
@@ -106,7 +107,7 @@ export const ROOMS = {
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Thronsaal/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
   mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
-  gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5 } },
+  gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5, porter: 5 } },
   infirmary: { name: 'Lazarett', icon: '🏥', color: '#c96a70', capacity: {}, buildable: true, tileType: 'infirmary', costPerTile: { gold: 5 }, minTiles: 4, infirmaryTilesPerBed: 4 },
 };
 export const THRONE_SIZE = 4;

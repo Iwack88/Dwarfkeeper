@@ -42,7 +42,10 @@ export function createGrid(size = GRID_SIZE) {
   }
   // Zufälliges Tor nahe der Basis (3x3 Raum)
   const gateSize = 3;
-  const gateCharges = { digger: ROOMS.gate.recruitCharges.digger };
+  const gateCharges = {
+    digger: ROOMS.gate.recruitCharges.digger,
+    porter: ROOMS.gate.recruitCharges.porter,
+  };
   const side = Math.floor(Math.random() * 4);
   let gx = start + Math.floor((BASE_SIZE - gateSize) / 2);
   let gy = start + Math.floor((BASE_SIZE - gateSize) / 2);
@@ -289,6 +292,7 @@ export function getRoom(grid, x, y) {
   const gate = gateTile ? {
     level: gateTile.gateLevel,
     charges: gateTile.gateCharges?.digger ?? 0,
+    porterCharges: gateTile.gateCharges?.porter ?? 0,
     owned: gateTile.gateOwned === true || first.type === 'gate_owned',
   } : null;
   const throneTile = roomType === 'throne_hall'

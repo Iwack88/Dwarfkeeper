@@ -400,7 +400,7 @@ function roomParts(room) {
   const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
   if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
-  if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges}`);
+  if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges} · Träger ${room.gate.porterCharges ?? 0}`);
   if (room.infirmaryBeds) parts.push(`🏥 ${room.infirmaryBeds.occupied}/${room.infirmaryBeds.total} Betten`);
   if (room.throne) parts.push(`👑 Thron HP ${room.throne.hp}/${room.throne.maxHp}`);
   return parts;
@@ -880,7 +880,7 @@ function findOwnedGate() {
 function updateRecruitButton() {
   const ownedGate = findOwnedGate();
   recruitButton.hidden = !ownedGate;
-  if (ownedGate) recruitButton.title = `${ownedGate.gate.charges} Digger-Aufladung(en) verfügbar`;
+  if (ownedGate) recruitButton.title = `${ownedGate.gate.charges} Digger, ${ownedGate.gate.porterCharges ?? 0} Träger verfügbar`;
 }
 
 function openRecruitWindow(seed) {
@@ -892,32 +892,40 @@ function openRecruitWindow(seed) {
     notify('Das Tor muss zuerst erobert werden');
     return;
   }
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'creature';
-  button.textContent = `Digger anwerben · 50 Gold · ${room.gate.charges} übrig`;
-  button.addEventListener('click', () => {
+  for (const role of ['digger', 'porter']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'creature';
+    const name = role === 'digger' ? 'Digger' : 'Träger';
+    const charges = role === 'digger' ? room.gate.charges : (room.gate.porterCharges ?? 0);
+    button.textContent = `${name} anwerben · 50 Gold · ${charges} übrig`;
+    button.disabled = charges <= 0;
+    button.addEventListener('click', () => {
     const current = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
-    recruitDigger(current);
+    recruitUnit(current, role);
     if (current?.gate?.charges !== undefined) {
       const next = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
-      button.textContent = `Digger anwerben · 50 Gold · ${next?.gate?.charges ?? 0} übrig`;
+      const nextCharges = role === 'digger' ? next?.gate?.charges : next?.gate?.porterCharges;
+      button.textContent = `${name} anwerben · 50 Gold · ${nextCharges ?? 0} übrig`;
+      button.disabled = (nextCharges ?? 0) <= 0;
     }
-  });
-  recruitList.append(button);
+    });
+    recruitList.append(button);
+  }
   recruitPanel.hidden = false;
   closeRooms();
   closeCreatures();
 }
 
-function recruitDigger(room) {
+function recruitUnit(room, role) {
   const cost = ROOMS.gate.recruitCost.gold;
   if (!room.gate?.owned) {
     info.textContent = 'Das Tor muss zuerst erobert werden';
     return;
   }
-  if (room.gate.charges <= 0) {
-    info.textContent = 'Das Tor hat keine Aufladungen mehr';
+  const charges = role === 'digger' ? room.gate.charges : (room.gate.porterCharges ?? 0);
+  if (charges <= 0) {
+    info.textContent = 'Dieses Tor hat keine Aufladungen für diese Einheit mehr';
     return;
   }
   if (!withdrawTreasureGold(cost)) {
@@ -927,13 +935,13 @@ function recruitDigger(room) {
   for (const c of room.tiles) {
     const tile = grid.tiles[c.y][c.x];
     if (tile.gateCharges) {
-      tile.gateCharges.digger -= 1;
+      tile.gateCharges[role] = Math.max(0, (tile.gateCharges[role] ?? 0) - 1);
       break;
     }
   }
   const seed = room.tiles[Math.floor(room.tiles.length / 2)];
-  dwarfs.push(createDwarf('digger', seed.x, seed.y));
-  notify(`Ein neuer Digger wurde angeworben (${cost} Gold)`);
+  dwarfs.push(createDwarf(role, seed.x, seed.y));
+  notify(`Ein neuer ${role === 'digger' ? 'Digger' : 'Träger'} wurde angeworben (${cost} Gold)`);
   updateRecruitButton();
   refreshRooms();
   closeRooms();
@@ -967,7 +975,7 @@ function renderRooms() {
         recruit.type = 'button';
         recruit.className = 'creature';
         recruit.textContent = room.gate?.owned
-          ? `Rekrutieren · ${room.gate.charges} Digger-Aufladungen`
+          ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger`
           : 'Tor nicht erobert';
         recruit.disabled = !room.gate?.owned;
         recruit.addEventListener('click', () => openRecruitWindow(room.seed));
@@ -988,7 +996,7 @@ function refreshRooms() {
     const x = key % grid.size;
     const room = getRoom(grid, x, y);
     button.textContent = room?.gate?.owned
-      ? `Rekrutieren · ${room.gate.charges} Digger-Aufladungen`
+      ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger`
       : 'Tor nicht erobert';
     button.disabled = !room?.gate?.owned;
   }

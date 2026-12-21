@@ -242,9 +242,9 @@ function assignInfirmaryRescues(dwarfs, ready, ctx) {
     }
   }
   if (!beds.length) return;
-  const diggers = ready.filter((d) => d.status === 'ready' && canDo(d, 'dig'));
+  const carriers = ready.filter((d) => d.status === 'ready' && canDo(d, 'carry'));
   const pairs = [];
-  for (const dwarf of diggers) {
+  for (const dwarf of carriers) {
     const dist = distanceMap(grid, dwarfTile(dwarf));
     for (const patient of patients) {
       const d = dist[Math.floor(patient.y) * grid.size + Math.floor(patient.x)];
