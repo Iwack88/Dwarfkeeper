@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
@@ -330,6 +330,19 @@ function drawClaimed(t, x0, y0, x1, y1) {
           ctx.fillRect(px + t * 0.25, py + t * 0.72, t * 0.5 * growth, Math.max(2, t * 0.08));
         }
       }
+      if (grid.tiles[y][x].type === 'brewery' && t >= 14) {
+        const barrel = grid.tiles[y][x];
+        ctx.font = `${Math.max(8, t * 0.42)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(barrel.beerReady ? '🍺' : barrel.supplied ? '🛢️' : '◻', px + t / 2, py + t / 2);
+        if (barrel.supplied && !barrel.beerReady) {
+          const progress = Math.min(1, (barrel.brewProgress ?? 0) / BEER_BREW_TIME);
+          ctx.fillStyle = '#ffd34d';
+          ctx.fillRect(px + t * 0.15, py + t * 0.82, t * 0.7 * progress, Math.max(2, t * 0.07));
+        }
+      }
       if (grid.tiles[y][x].bed != null && t >= 14) {
         ctx.fillStyle = '#7a3b3b';
         ctx.fillRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
@@ -404,8 +417,9 @@ function roomParts(room) {
   const parts = Object.keys(room.capacity).map((r) => `${RESOURCE_ICONS[r]} ${room.stored[r]}/${room.capacity[r]}`);
   if (room.slots) parts.push(`🛏️ ${room.slots.used}/${room.slots.total}`);
   if (room.mushrooms) parts.push(`🍄 ${room.mushrooms.ready}/${room.mushrooms.total}`);
-  if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges} · Träger ${room.gate.porterCharges ?? 0}`);
+  if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges} · Träger ${room.gate.porterCharges ?? 0} · Säufer ${room.gate.drunkardCharges ?? 0}`);
   if (room.infirmaryBeds) parts.push(`🏥 ${room.infirmaryBeds.occupied}/${room.infirmaryBeds.total} Betten`);
+  if (room.breweryBarrels) parts.push(`🍺 ${room.breweryBarrels.ready}/${room.breweryBarrels.total} Fässer`);
   if (room.throne) parts.push(`👑 Thron HP ${room.throne.hp}/${room.throne.maxHp}`);
   return parts;
 }
@@ -884,7 +898,7 @@ function findOwnedGate() {
 function updateRecruitButton() {
   const ownedGate = findOwnedGate();
   recruitButton.hidden = !ownedGate;
-  if (ownedGate) recruitButton.title = `${ownedGate.gate.charges} Digger, ${ownedGate.gate.porterCharges ?? 0} Träger verfügbar`;
+  if (ownedGate) recruitButton.title = `${ownedGate.gate.charges} Digger, ${ownedGate.gate.porterCharges ?? 0} Träger, ${ownedGate.gate.drunkardCharges ?? 0} Säufer verfügbar`;
 }
 
 function openRecruitWindow(seed) {
@@ -896,22 +910,32 @@ function openRecruitWindow(seed) {
     notify('Das Tor muss zuerst erobert werden');
     return;
   }
-  for (const role of ['digger', 'porter']) {
+  for (const role of ['digger', 'porter', 'drunkard']) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'creature';
-    const name = role === 'digger' ? 'Digger' : 'Träger';
-    const charges = role === 'digger' ? room.gate.charges : (room.gate.porterCharges ?? 0);
+    const name = role === 'digger' ? 'Digger' : role === 'porter' ? 'Träger' : 'Säufer';
+    const breweryExists = listRooms(grid).some((r) => r.type === 'brewery');
+    const charges = role === 'digger'
+      ? room.gate.charges
+      : role === 'porter'
+        ? (room.gate.porterCharges ?? 0)
+        : (room.gate.drunkardCharges ?? 0);
     button.textContent = `${name} anwerben · 50 Gold · ${charges} übrig`;
-    button.disabled = charges <= 0;
+    button.disabled = charges <= 0 || (role === 'drunkard' && !breweryExists);
     button.addEventListener('click', () => {
     const current = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
     recruitUnit(current, role);
     if (current?.gate?.charges !== undefined) {
       const next = getRoom(grid, recruitRoomSeed.x, recruitRoomSeed.y);
-      const nextCharges = role === 'digger' ? next?.gate?.charges : next?.gate?.porterCharges;
+      const nextCharges = role === 'digger'
+        ? next?.gate?.charges
+        : role === 'porter'
+          ? next?.gate?.porterCharges
+          : next?.gate?.drunkardCharges;
       button.textContent = `${name} anwerben · 50 Gold · ${nextCharges ?? 0} übrig`;
-      button.disabled = (nextCharges ?? 0) <= 0;
+      const currentBreweryExists = listRooms(grid).some((r) => r.type === 'brewery');
+      button.disabled = (nextCharges ?? 0) <= 0 || (role === 'drunkard' && !currentBreweryExists);
     }
     });
     recruitList.append(button);
@@ -927,7 +951,15 @@ function recruitUnit(room, role) {
     info.textContent = 'Das Tor muss zuerst erobert werden';
     return;
   }
-  const charges = role === 'digger' ? room.gate.charges : (room.gate.porterCharges ?? 0);
+  if (role === 'drunkard' && !listRooms(grid).some((r) => r.type === 'brewery')) {
+    info.textContent = 'Für Säufer wird zuerst eine Brauerei benötigt';
+    return;
+  }
+  const charges = role === 'digger'
+    ? room.gate.charges
+    : role === 'porter'
+      ? (room.gate.porterCharges ?? 0)
+      : (room.gate.drunkardCharges ?? 0);
   if (charges <= 0) {
     info.textContent = 'Dieses Tor hat keine Aufladungen für diese Einheit mehr';
     return;
@@ -945,7 +977,8 @@ function recruitUnit(room, role) {
   }
   const seed = room.tiles[Math.floor(room.tiles.length / 2)];
   dwarfs.push(createDwarf(role, seed.x, seed.y));
-  notify(`Ein neuer ${role === 'digger' ? 'Digger' : 'Träger'} wurde angeworben (${cost} Gold)`);
+  const name = role === 'digger' ? 'Digger' : role === 'porter' ? 'Träger' : 'Säufer';
+  notify(`Ein neuer ${name} wurde angeworben (${cost} Gold)`);
   updateRecruitButton();
   refreshRooms();
   closeRooms();
@@ -979,7 +1012,7 @@ function renderRooms() {
         recruit.type = 'button';
         recruit.className = 'creature';
         recruit.textContent = room.gate?.owned
-          ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger`
+          ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger · ${room.gate.drunkardCharges ?? 0} Säufer`
           : 'Tor nicht erobert';
         recruit.disabled = !room.gate?.owned;
         recruit.addEventListener('click', () => openRecruitWindow(room.seed));
@@ -1000,7 +1033,7 @@ function refreshRooms() {
     const x = key % grid.size;
     const room = getRoom(grid, x, y);
     button.textContent = room?.gate?.owned
-      ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger`
+      ? `Rekrutieren · ${room.gate.charges} Digger · ${room.gate.porterCharges ?? 0} Träger · ${room.gate.drunkardCharges ?? 0} Säufer`
       : 'Tor nicht erobert';
     button.disabled = !room?.gate?.owned;
   }

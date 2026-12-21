@@ -45,6 +45,7 @@ export function createGrid(size = GRID_SIZE) {
   const gateCharges = {
     digger: ROOMS.gate.recruitCharges.digger,
     porter: ROOMS.gate.recruitCharges.porter,
+    drunkard: ROOMS.gate.recruitCharges.drunkard,
   };
   const side = Math.floor(Math.random() * 4);
   let gx = start + Math.floor((BASE_SIZE - gateSize) / 2);
@@ -286,6 +287,13 @@ export function getRoom(grid, x, y) {
     total: bedsPerRoom,
     occupied: tiles.filter((c) => grid.tiles[c.y][c.x].patientBed != null).length,
   } : null;
+  const breweryBarrels = ROOMS[roomType].breweryTilesPerBarrel
+    ? {
+        total: Math.floor(tiles.length / ROOMS[roomType].breweryTilesPerBarrel),
+        brewing: tiles.filter((c) => grid.tiles[c.y][c.x].supplied && !grid.tiles[c.y][c.x].beerReady).length,
+        ready: tiles.filter((c) => grid.tiles[c.y][c.x].beerReady).length,
+      }
+    : null;
   const gateTile = roomType === 'gate'
     ? tiles.map((c) => grid.tiles[c.y][c.x]).find((tile) => tile.gateLevel)
     : null;
@@ -293,6 +301,7 @@ export function getRoom(grid, x, y) {
     level: gateTile.gateLevel,
     charges: gateTile.gateCharges?.digger ?? 0,
     porterCharges: gateTile.gateCharges?.porter ?? 0,
+    drunkardCharges: gateTile.gateCharges?.drunkard ?? 0,
     owned: gateTile.gateOwned === true || first.type === 'gate_owned',
   } : null;
   const throneTile = roomType === 'throne_hall'
@@ -302,7 +311,7 @@ export function getRoom(grid, x, y) {
     hp: throneTile.throneHp ?? THRONE_MAX_HP,
     maxHp: THRONE_MAX_HP,
   } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, infirmaryBeds, gate, throne };
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, infirmaryBeds, breweryBarrels, gate, throne };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

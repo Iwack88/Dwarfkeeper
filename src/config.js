@@ -32,7 +32,9 @@ export const TILE_TYPES = {
   throne: { name: 'Thron', color: '#ffd34d', kind: 'room', room: 'throne_hall' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
+  brewery: { name: 'Brauerei', color: '#9a6b3d', kind: 'room', room: 'brewery' },
   infirmary: { name: 'Lazarett', color: '#c96a70', kind: 'room', room: 'infirmary' },
+  brewery: { name: 'Brauerei', color: '#9a6b3d', kind: 'room', room: 'brewery' },
   gate: { name: 'Tor', color: '#8a6d45', kind: 'neutral' },
   gate_owned: { name: 'Erobertes Tor', color: '#8a6d45', kind: 'room', room: 'gate' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
@@ -56,6 +58,7 @@ export const WALKABLE_KINDS = ['empty', 'claimed', 'room', 'neutral'];
 export const DWARF_ROLES = {
   digger: { name: 'Digger', icon: '⛏️', color: '#c98a3a', abilities: ['dig', 'claim'] },
   porter: { name: 'Träger', icon: '📦', color: '#8ab56a', abilities: ['haul', 'carry'] },
+  drunkard: { name: 'Säufer', icon: '🍺', color: '#a84d42', abilities: ['fight', 'brew'] },
 };
 
 export const DWARF_BASE_STATS = {
@@ -67,6 +70,10 @@ export const DWARF_BASE_STATS = {
   level: 1,
   moveSpeed: 2, // Tiles pro Sekunde
   damage: 5,
+};
+
+export const DWARF_ROLE_STATS = {
+  drunkard: { maxHp: 120, salary: 15, moveSpeed: 2, damage: 7 },
 };
 
 // Sondereigenschaft Digger: Grabgeschwindigkeit als Multiplikator auf die digTime
@@ -107,8 +114,9 @@ export const ROOMS = {
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Thronsaal/Schlafraum: keine)
   bedroom: { name: 'Schlafraum', icon: '🛏️', color: '#b48be0', capacity: {}, slotsPerTile: 1, buildable: true, tileType: 'bedroom', costPerTile: { gold: 5 }, minTiles: 1 },
   mushroom_farm: { name: 'Pilzfarm', icon: '🍄', color: '#b06ab3', capacity: {}, mushroomSlotsPerTile: 1, buildable: true, tileType: 'mushroom_farm', costPerTile: { gold: 5 }, minTiles: 1 },
-  gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5, porter: 5 } },
+  gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5, porter: 5, drunkard: 5 } },
   infirmary: { name: 'Lazarett', icon: '🏥', color: '#c96a70', capacity: {}, buildable: true, tileType: 'infirmary', costPerTile: { gold: 5 }, minTiles: 4, infirmaryTilesPerBed: 4 },
+  brewery: { name: 'Brauerei', icon: '🍺', color: '#9a6b3d', capacity: {}, buildable: true, tileType: 'brewery', costPerTile: { gold: 10 }, minTiles: 4, breweryTilesPerBarrel: 4 },
 };
 export const THRONE_SIZE = 4;
 export const THRONE_CORE_SIZE = 2;
@@ -140,3 +148,4 @@ export const GOBLIN_MOVE_SPEED = 1.2;
 export const GOBLIN_ATTACK_RANGE = 1.05;
 export const DWARF_ATTACK_RANGE = 1.05;
 export const HEAL_PER_SEC = 5;
+export const BEER_BREW_TIME = 60;

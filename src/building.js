@@ -70,6 +70,12 @@ export function buildRoom(grid, stock, roomType, rect) {
       tile.patientBed = null;
       tile.patientBedReserved = null;
     }
+    if (ROOMS[roomType].breweryTilesPerBarrel) {
+      tile.supplied = false;
+      tile.brewProgress = 0;
+      tile.beerReady = false;
+      tile.barrelReserved = null;
+    }
     tile.bed = null;
     tile.bedReserved = null;
   }
