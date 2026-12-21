@@ -1,5 +1,7 @@
 import { ROOMS, TILE_TYPES } from 'dk/config.js';
 import { getTile } from 'dk/grid.js';
+import { findPath, distanceMap } from 'dk/pathfinding.js';
+import { dwarfTile } from 'dk/creatures.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -13,6 +15,9 @@ export function createEnemyBot(grid) {
     treasuryTiles: 0,
     infirmaryBeds: 0,
     lastAction: 'Aufbau',
+    pendingRoom: null,
+    roomTargets: [],
+    roomProgress: new Map(),
   };
 }
 
@@ -26,26 +31,23 @@ function countBotRooms(grid, bot, roomType) {
   return count;
 }
 
-function findEnemyClaimedClusters(grid, bot, amount) {
+function findEnemyRoomRectangles(grid, bot, amount) {
   const candidates = [];
-  for (let y = 0; y < grid.size; y++) {
-    for (let x = 0; x < grid.size; x++) {
-      if (grid.tiles[y][x].type !== 'enemy_claimed') continue;
-      if (Math.max(Math.abs(x - grid.enemyBase.x), Math.abs(y - grid.enemyBase.y)) > 14) continue;
-      const cluster = [];
-      const seen = new Set();
-      const queue = [{ x, y }];
-      while (queue.length && cluster.length < amount) {
-        const c = queue.shift();
-        const key = c.y * grid.size + c.x;
-        if (seen.has(key)) continue;
-        seen.add(key);
+  for (let y = 1; y < grid.size - amount; y++) {
+    for (let x = 1; x < grid.size - amount; x++) {
+      if (Math.max(Math.abs(x - grid.enemyBase.x), Math.abs(y - grid.enemyBase.y)) > 16) continue;
+      const rect = [
+        { x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 },
+      ];
+      if (!rect.every((c) => {
         const tile = getTile(grid, c.x, c.y);
-        if (!tile || tile.type !== 'enemy_claimed') continue;
-        cluster.push(c);
-        for (const [dx, dy] of DIRS) queue.push({ x: c.x + dx, y: c.y + dy });
-      }
-      if (cluster.length >= amount) candidates.push(cluster.slice(0, amount));
+        return tile && ['earth', 'rock', 'gold', 'empty'].includes(tile.type);
+      })) continue;
+      const adjacent = rect.some((c) => DIRS.some(([dx, dy]) => {
+        const n = getTile(grid, c.x + dx, c.y + dy);
+        return n && (n.owner === bot.owner || n.type === 'enemy_claimed');
+      }));
+      if (adjacent) candidates.push(rect);
     }
   }
   return candidates;
@@ -54,28 +56,12 @@ function findEnemyClaimedClusters(grid, bot, amount) {
 export function botBuildRoom(bot, grid, roomType) {
   const room = ROOMS[roomType];
   if (!room || bot.gold < room.costPerTile.gold * 4) return false;
-  const candidates = findEnemyClaimedClusters(grid, bot, 4);
+  const candidates = findEnemyRoomRectangles(grid, bot, 2);
   if (!candidates.length) return false;
-  const tiles = candidates[0];
-  bot.gold -= room.costPerTile.gold * tiles.length;
-  for (const c of tiles) {
-    const tile = { type: room.tileType, owner: bot.owner, stored: {}, reserved: {} };
-    if (roomType === 'bedroom') {
-      tile.bed = null;
-      tile.bedReserved = null;
-    }
-    if (roomType === 'infirmary') {
-      tile.patientBed = null;
-      tile.patientBedReserved = null;
-    }
-    if (roomType === 'treasury') {
-      tile.stored.gold = 0;
-    }
-    grid.tiles[c.y][c.x] = tile;
-  }
-  if (roomType === 'bedroom') bot.bedrooms = countBotRooms(grid, bot, 'bedroom') / 4;
-  if (roomType === 'treasury') bot.treasuryTiles = countBotRooms(grid, bot, 'treasury');
-  if (roomType === 'infirmary') bot.infirmaryBeds = countBotRooms(grid, bot, 'infirmary') / 4;
+  bot.pendingRoom = roomType;
+  bot.roomTargets = candidates[0];
+  bot.roomProgress = new Map(bot.roomTargets.map((c) => [`${c.x}/${c.y}`, 'dig']));
+  bot.gold -= room.costPerTile.gold * 4;
   bot.lastAction = `${room.name} gebaut`;
   return true;
 }
@@ -93,4 +79,119 @@ export function botDecide(bot, grid) {
   if (infirmaryCount === 0) return botBuildRoom(bot, grid, 'infirmary') ? 'Lazarett gebaut' : 'Keine Lazarett-Fläche';
   bot.lastAction = 'Wirtschaft stabil';
   return bot.lastAction;
+}
+
+function findAdjacentWalkable(grid, from, target) {
+  for (const [dx, dy] of DIRS) {
+    const c = { x: target.x + dx, y: target.y + dy };
+    const tile = getTile(grid, c.x, c.y);
+    if (!tile) continue;
+    if (['empty', 'enemy_claimed'].includes(tile.type) || TILE_TYPES[tile.type].kind === 'room') {
+      const path = findPath(grid, from, c);
+      if (path) return c;
+    }
+  }
+  return null;
+}
+
+export function updateEnemyBot(bot, grid, units, dt) {
+  if (bot.pendingRoom && bot.roomTargets.length) {
+    const diggers = units.filter((d) => d.role === 'digger' && d.status === 'ready');
+    for (const dwarf of diggers) {
+      const target = bot.roomTargets.find((c) => {
+        if (bot.roomProgress.get(`${c.x}/${c.y}`) === 'done') return false;
+        const tile = getTile(grid, c.x, c.y);
+        if (!tile) return false;
+        if (tile.type === 'enemy_claimed') return false;
+        if (tile.type === 'empty') return !!findPath(grid, dwarfTile(dwarf), c);
+        return !!findAdjacentWalkable(grid, dwarfTile(dwarf), c);
+      });
+      if (!target) break;
+      const tile = getTile(grid, target.x, target.y);
+      if (!tile) continue;
+      let path;
+      if (tile.type === 'enemy_claimed') {
+        bot.roomProgress.set(`${target.x}/${target.y}`, 'done');
+        continue;
+      }
+      if (tile.type === 'empty') {
+        path = findPath(grid, dwarfTile(dwarf), target);
+      } else {
+        const stand = findAdjacentWalkable(grid, dwarfTile(dwarf), target);
+        if (!stand) continue;
+        path = findPath(grid, dwarfTile(dwarf), stand);
+      }
+      if (!path) continue;
+      dwarf.task = { type: 'botRoom', target, phase: 'moving', progress: 0 };
+      dwarf.path = path;
+      dwarf.status = 'working';
+      dwarf.owner = 'enemy';
+    }
+  }
+
+  for (const dwarf of units) {
+    const task = dwarf.task;
+    if (!task || task.type !== 'botRoom') continue;
+    if (task.phase === 'claiming') continue;
+    if (dwarf.path.length) continue;
+    const tile = getTile(grid, task.target.x, task.target.y);
+    if (!tile) continue;
+    if (tile.type === 'enemy_claimed') {
+      bot.roomProgress.set(`${task.target.x}/${task.target.y}`, 'done');
+      dwarf.task = null;
+      dwarf.status = 'ready';
+      continue;
+    }
+    if (tile.type !== 'empty') {
+      task.progress += dt;
+      if (task.progress < (TILE_TYPES[tile.type].digTime ?? 5) / 2) continue;
+      grid.tiles[task.target.y][task.target.x] = { type: 'empty', owner: 'enemy', stored: {}, reserved: {} };
+    }
+    const path = findPath(grid, dwarfTile(dwarf), task.target);
+    if (path) {
+      dwarf.path = path;
+      task.phase = 'claiming';
+      task.progress = 0;
+      return;
+    }
+  }
+
+  for (const dwarf of units) {
+    const task = dwarf.task;
+    if (!task || task.type !== 'botRoom' || task.phase !== 'claiming') continue;
+    if (dwarf.path.length) continue;
+    task.progress += dt;
+    if (task.progress < 5) continue;
+    const tile = getTile(grid, task.target.x, task.target.y);
+    if (tile?.type === 'empty') {
+      grid.tiles[task.target.y][task.target.x] = {
+        type: 'enemy_claimed',
+        owner: 'enemy',
+        stored: {},
+        reserved: {},
+      };
+    }
+    bot.roomProgress.set(`${task.target.x}/${task.target.y}`, 'done');
+    dwarf.task = null;
+    dwarf.status = 'ready';
+  }
+
+  if (bot.pendingRoom && [...bot.roomProgress.values()].every((phase) => phase === 'done')) {
+    const room = ROOMS[bot.pendingRoom];
+    for (const c of bot.roomTargets) {
+      grid.tiles[c.y][c.x] = {
+        type: room.tileType,
+        owner: 'enemy',
+        stored: {},
+        reserved: {},
+      };
+      if (bot.pendingRoom === 'bedroom') {
+        grid.tiles[c.y][c.x].bed = null;
+        grid.tiles[c.y][c.x].bedReserved = null;
+      }
+    }
+    bot.pendingRoom = null;
+    bot.roomTargets = [];
+    bot.roomProgress = new Map();
+  }
 }

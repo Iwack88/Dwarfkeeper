@@ -1,7 +1,7 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
-import { createEnemyBot, botDecide, botBuildRoom } from 'dk/bot.js';
+import { createEnemyBot, botDecide, botBuildRoom, updateEnemyBot } from 'dk/bot.js';
 import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
@@ -94,11 +94,10 @@ const dwarfs = [
   createDwarf('porter', baseStart + 4, baseY + 4),
 ];
 
-const botGoblinPositions = [
-  { x: grid.enemyBase.x + 3, y: grid.enemyBase.y + 3 },
-  { x: grid.enemyBase.x + 5, y: grid.enemyBase.y + 3 },
+const botUnits = [
+  createDwarf('digger', grid.enemyBase.x + 3, grid.enemyBase.y + 3, 'enemy'),
+  createDwarf('porter', grid.enemyBase.x + 5, grid.enemyBase.y + 3, 'enemy'),
 ];
-for (const pos of botGoblinPositions) enemies.push(createGoblin(pos.x, pos.y, 'enemy'));
 
 const botState = createEnemyBot(grid);
 botState.threat = 'Aufbau';
@@ -179,6 +178,7 @@ function draw() {
   drawRoomOutline(t);
   drawItems(t);
   drawEnemies(t);
+  drawBotUnits(t);
   drawDwarfs(t);
   if (areaRect) {
     const r = areaRect;
@@ -518,6 +518,26 @@ function drawEnemies(t) {
   }
 }
 
+function drawBotUnits(t) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const d of botUnits) {
+    const cx = cam.x + d.x * t;
+    const cy = cam.y + d.y * t;
+    const r = t * 0.38;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = DWARF_ROLES[d.role].color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#d65b4b';
+    ctx.stroke();
+    ctx.font = `${Math.max(8, r * 1.2)}px sans-serif`;
+    ctx.fillStyle = '#000';
+    ctx.fillText(DWARF_ROLES[d.role].icon, cx, cy);
+  }
+}
+
 function drawDwarfs(t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -586,10 +606,10 @@ function loop(now) {
       && Math.hypot(enemy.x - (grid.enemyBase.x + 4), enemy.y - (grid.enemyBase.y + 4)) <= 16);
     if (neutralNearby) {
       botState.threat = 'Feindliche Wesen erkannt';
-      notify('Gegnerischer Bot bekämpft neutrale Wesen');
+      if (devBotNotifications) notify('Gegnerischer Bot bekämpft neutrale Wesen');
     }
     botState.threat = botDecide(botState, grid);
-    notify(`Gegnerischer Bot: ${botState.threat}`);
+    if (devBotNotifications) notify(`Gegnerischer Bot: ${botState.threat}`);
     refreshBotState();
   }
   for (const row of grid.tiles) {
@@ -631,6 +651,9 @@ function loop(now) {
       if (selectedDwarf === d) selectedDwarf = null;
     }
   }
+  updateEnemyBot(botState, grid, botUnits, dt);
+  for (const botUnit of botUnits) updateDwarf(botUnit, dt);
+
   for (let i = enemies.length - 1; i >= 0; i--) {
     updateGoblinCombat(enemies[i], dwarfs, { grid, enemies, enemyUnits: enemies, notify }, dt);
     if (enemies[i].hp <= 0) enemies.splice(i, 1);
@@ -1175,6 +1198,7 @@ document.getElementById('recruit-close').addEventListener('click', () => {
 
 const devMenu = document.getElementById('dev-menu');
 const devBotState = document.getElementById('dev-bot-state');
+let devBotNotifications = false;
 
 function refreshBotState() {
   devBotState.textContent =
@@ -1198,6 +1222,11 @@ document.getElementById('dev-fog').addEventListener('change', (event) => {
   notify(devFogEnabled ? 'Fog of War aktiviert' : 'Fog of War für Test ausgeschaltet');
 });
 
+document.getElementById('dev-bot-notifications').addEventListener('change', (event) => {
+  devBotNotifications = event.target.checked;
+  notify(devBotNotifications ? 'Bot-Nachrichten aktiviert' : 'Bot-Nachrichten deaktiviert');
+});
+
 document.getElementById('dev-spawn-goblin').addEventListener('click', () => {
   const throne = grid.enemyThroneStart;
   const goblin = createGoblin(throne.x + 2, throne.y + 2, 'enemy');
@@ -1211,14 +1240,14 @@ document.getElementById('dev-build-sleep').addEventListener('click', () => {
   botBuildRoom(botState, grid, 'bedroom');
   botState.threat = botState.bedrooms > 0 ? 'Schlafraum gesichert' : 'Aufbau';
   refreshBotState();
-  notify('Dev: Gegnerischer Bot baut einen Schlafraum');
+  if (devBotNotifications) notify('Dev: Gegnerischer Bot baut einen Schlafraum');
 });
 
 document.getElementById('dev-build-lager').addEventListener('click', () => {
   botBuildRoom(botState, grid, 'treasury');
   botState.threat = botState.treasuryTiles > 0 ? 'Lager erweitert' : 'Keine Lager-Fläche';
   refreshBotState();
-  notify('Dev: Gegnerischer Bot baut Lager-Tiles');
+  if (devBotNotifications) notify('Dev: Gegnerischer Bot baut Lager-Tiles');
 });
 
 document.getElementById('btn-alarm').addEventListener('click', () => {

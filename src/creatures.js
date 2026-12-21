@@ -6,13 +6,13 @@ let nextId = 1;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 // x/y sind Tile-Koordinaten (Mitte des Tiles = +0.5)
-export function createDwarf(role, tileX, tileY) {
+export function createDwarf(role, tileX, tileY, owner = 'player') {
   const dwarf = {
     id: nextId++,
     role,
     name: `${pick(DWARF_FIRST_NAMES)} ${pick(DWARF_LAST_NAMES)}`,
     icon: DWARF_ROLES[role].icon,
-    owner: 'player',
+    owner,
     x: tileX + 0.5,
     y: tileY + 0.5,
     hp: DWARF_BASE_STATS.maxHp,
