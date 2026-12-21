@@ -290,8 +290,14 @@ export function getRoom(grid, x, y) {
   const breweryBarrels = ROOMS[roomType].breweryTilesPerBarrel
     ? {
         total: Math.floor(tiles.length / ROOMS[roomType].breweryTilesPerBarrel),
-        brewing: tiles.filter((c) => grid.tiles[c.y][c.x].supplied && !grid.tiles[c.y][c.x].beerReady).length,
-        ready: tiles.filter((c) => grid.tiles[c.y][c.x].beerReady).length,
+        brewing: Array.from({ length: Math.floor(tiles.length / 4) }, (_, i) => tiles[i * 4]).filter((c) => grid.tiles[c.y][c.x].supplied && !grid.tiles[c.y][c.x].beerReady).length,
+        ready: Array.from({ length: Math.floor(tiles.length / 4) }, (_, i) => tiles[i * 4]).filter((c) => grid.tiles[c.y][c.x].beerReady).length,
+      }
+    : null;
+  const tavernTables = ROOMS[roomType].tavernTilesPerTable
+    ? {
+        total: Math.floor(tiles.length / ROOMS[roomType].tavernTilesPerTable),
+        withBeer: Array.from({ length: Math.floor(tiles.length / ROOMS[roomType].tavernTilesPerTable) }, (_, i) => tiles[i * ROOMS[roomType].tavernTilesPerTable]).filter((c) => grid.tiles[c.y][c.x].beer).length,
       }
     : null;
   const gateTile = roomType === 'gate'
@@ -311,7 +317,7 @@ export function getRoom(grid, x, y) {
     hp: throneTile.throneHp ?? THRONE_MAX_HP,
     maxHp: THRONE_MAX_HP,
   } : null;
-  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, infirmaryBeds, breweryBarrels, gate, throne };
+  return { type: roomType, tiles, keys, capacity, stored, slots, mushrooms, infirmaryBeds, breweryBarrels, tavernTables, gate, throne };
 }
 
 // Alle Räume des Spielfelds (jeweils zusammenhängend)

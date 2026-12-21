@@ -34,7 +34,7 @@ export const TILE_TYPES = {
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
   brewery: { name: 'Brauerei', color: '#9a6b3d', kind: 'room', room: 'brewery' },
   infirmary: { name: 'Lazarett', color: '#c96a70', kind: 'room', room: 'infirmary' },
-  brewery: { name: 'Brauerei', color: '#9a6b3d', kind: 'room', room: 'brewery' },
+  tavern: { name: 'Taverne', color: '#8a4e42', kind: 'room', room: 'tavern' },
   gate: { name: 'Tor', color: '#8a6d45', kind: 'neutral' },
   gate_owned: { name: 'Erobertes Tor', color: '#8a6d45', kind: 'room', room: 'gate' },
   bedrock: { name: 'Bedrock', color: '#15151a', kind: 'blocked' },
@@ -88,6 +88,7 @@ export const DWARF_STATUS = {
   working: { name: 'Arbeitet', icon: '⚒️' },
   resting: { name: 'Ruht', icon: '💤' },
   eating: { name: 'Isst', icon: '🍺' },
+  drinking: { name: 'Trinkt', icon: '🍻' },
   fighting: { name: 'Kämpft', icon: '⚔️' },
   unconscious: { name: 'Bewusstlos', icon: '💫' },
   healing: { name: 'Heilt', icon: '🏥' },
@@ -117,6 +118,7 @@ export const ROOMS = {
   gate: { name: 'Tor', icon: '🚪', color: '#b8945f', capacity: {}, buildable: false, tileType: 'gate', level: 1, recruitCost: { gold: 50 }, recruitCharges: { digger: 5, porter: 5, drunkard: 5 } },
   infirmary: { name: 'Lazarett', icon: '🏥', color: '#c96a70', capacity: {}, buildable: true, tileType: 'infirmary', costPerTile: { gold: 5 }, minTiles: 4, infirmaryTilesPerBed: 4 },
   brewery: { name: 'Brauerei', icon: '🍺', color: '#9a6b3d', capacity: {}, buildable: true, tileType: 'brewery', costPerTile: { gold: 10 }, minTiles: 4, breweryTilesPerBarrel: 4 },
+  tavern: { name: 'Taverne', icon: '🍻', color: '#b85f4f', capacity: {}, buildable: true, tileType: 'tavern', costPerTile: { gold: 10 }, minTiles: 4, tavernTilesPerTable: 4 },
 };
 export const THRONE_SIZE = 4;
 export const THRONE_CORE_SIZE = 2;
@@ -149,3 +151,8 @@ export const GOBLIN_ATTACK_RANGE = 1.05;
 export const DWARF_ATTACK_RANGE = 1.05;
 export const HEAL_PER_SEC = 5;
 export const BEER_BREW_TIME = 60;
+export const BEER_PRICE = 10;
+export const BEER_BUFF_SECONDS = 300;
+export const BEER_BUFF_MOVE_SPEED = 0.5;
+export const BEER_BUFF_DAMAGE = 2;
+export const BEER_BUFF_MAX_HP = 20;

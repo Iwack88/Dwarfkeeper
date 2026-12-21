@@ -1,4 +1,4 @@
-import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_ROLE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_GROW_TIME, MUSHROOM_EAT_TIME, GATE_SIGHT_RANGE, GOBLIN_SPAWN_CHANCE, GOBLIN_MAX_HP, GOBLIN_DAMAGE, GOBLIN_MOVE_SPEED, GOBLIN_ATTACK_RANGE, DWARF_ATTACK_RANGE, HEAL_PER_SEC, BEER_BREW_TIME, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
+import { DWARF_ROLES, DWARF_BASE_STATS, DWARF_ROLE_STATS, DWARF_FIRST_NAMES, DWARF_LAST_NAMES, DWARF_STATUS, DIGGER_DIG_SPEED, CLAIM_TIME, BED_BUILD_TIME, EXHAUSTION_PER_WORK_SEC, EXHAUSTION_MAX, RECOVERY_PER_SEC, MORALE_LOSS_NO_BED, PAYDAY_MORALE_LOST, HUNGER_LOSS_PER_SEC, HUNGER_EAT_AT, HUNGER_RESTORE, MUSHROOM_GROW_TIME, MUSHROOM_EAT_TIME, GATE_SIGHT_RANGE, GOBLIN_SPAWN_CHANCE, GOBLIN_MAX_HP, GOBLIN_DAMAGE, GOBLIN_MOVE_SPEED, GOBLIN_ATTACK_RANGE, DWARF_ATTACK_RANGE, HEAL_PER_SEC, BEER_BREW_TIME, BEER_PRICE, BEER_BUFF_SECONDS, BEER_BUFF_MOVE_SPEED, BEER_BUFF_DAMAGE, BEER_BUFF_MAX_HP, TILE_TYPES, RESOURCES, ROOMS } from 'dk/config.js';
 import { findPath, isWalkable, distanceMap } from 'dk/pathfinding.js';
 import { getTile, dig, claim, claimConnectedRoom, canClaim, freeCapacity, storageRoomFor, storageRoomsFor, findThrone, damageThrone, getRoom } from 'dk/grid.js';
 
@@ -28,11 +28,18 @@ export function createDwarf(role, tileX, tileY) {
     idleWalkTimer: 8 + Math.random() * 12,
     carrying: null, // { resource, amount }
     carryingPatient: null,
+    beerBuff: 0,
+    baseMoveSpeed: 0,
+    baseDamage: 0,
+    baseMaxHp: 0,
     task: null, // { type: 'dig', order, stand, phase: 'moving' | 'digging' }
     path: [],
   };
   Object.assign(dwarf, DWARF_ROLE_STATS[role] ?? {});
   dwarf.hp = dwarf.maxHp;
+  dwarf.baseMoveSpeed = dwarf.moveSpeed;
+  dwarf.baseDamage = dwarf.damage;
+  dwarf.baseMaxHp = dwarf.maxHp;
   return dwarf;
 }
 
@@ -207,6 +214,8 @@ export function assignTasks(dwarfs, ctx) {
   if (!candidates.length) return;
   assignInfirmaryRescues(dwarfs, candidates, ctx);
   assignMushroomSupplies(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
+  assignBeerDeliveries(candidates.filter((d) => d.status === 'ready' && canDo(d, 'haul')), ctx);
+  assignTavernDrinks(dwarfs, ctx);
   assignBrewers(dwarfs, ctx);
   assignPaydays(candidates, ctx);
   assignEating(candidates.filter((d) => d.status === 'ready' && d.hunger <= HUNGER_EAT_AT), ctx);
@@ -390,6 +399,97 @@ function breweryBarrels(grid) {
     }
   }
   return barrels;
+}
+
+function tavernTables(grid) {
+  const seenRooms = new Set();
+  const tables = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      if (TILE_TYPES[grid.tiles[y][x].type].room !== 'tavern') continue;
+      const room = getRoom(grid, x, y);
+      if (!room) continue;
+      const roomKey = [...room.keys].sort((a, b) => a - b)[0];
+      if (seenRooms.has(roomKey)) continue;
+      seenRooms.add(roomKey);
+      const count = Math.floor(room.tiles.length / 4);
+      for (let i = 0; i < count; i++) {
+        const anchor = room.tiles[i * 4];
+        tables.push(anchor);
+      }
+    }
+  }
+  return tables;
+}
+
+function assignBeerDeliveries(ready, ctx) {
+  const { grid } = ctx;
+  if (!ready.length) return;
+  const beerBarrels = [];
+  for (let y = 0; y < grid.size; y++) {
+    for (let x = 0; x < grid.size; x++) {
+      const tile = grid.tiles[y][x];
+      if (TILE_TYPES[tile.type].room === 'brewery' && tile.beerReady) beerBarrels.push({ x, y });
+    }
+  }
+  const tables = tavernTables(grid).filter((table) => {
+    const tile = grid.tiles[table.y][table.x];
+    return !tile.beer && !tile.tableReserved;
+  });
+  if (!beerBarrels.length || !tables.length) return;
+  const pairs = [];
+  for (const dwarf of ready) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const barrel of beerBarrels) {
+      for (const table of tables) {
+        const d = dist[barrel.y * grid.size + barrel.x];
+        if (d >= 0) pairs.push({ dwarf, barrel, table, d });
+      }
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, barrel, table } of pairs) {
+    if (dwarf.status !== 'ready' || !canDo(dwarf, 'haul')) continue;
+    const barrelTile = grid.tiles[barrel.y][barrel.x];
+    const tableTile = grid.tiles[table.y][table.x];
+    if (!barrelTile.beerReady || tableTile.beer || tableTile.tableReserved) continue;
+    const path = findPath(grid, dwarfTile(dwarf), barrel);
+    if (!path) continue;
+    tableTile.tableReserved = dwarf.id;
+    dwarf.task = { type: 'beerDelivery', barrel, table, phase: 'toBarrel' };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
+}
+
+function assignTavernDrinks(dwarfs, ctx) {
+  const { grid } = ctx;
+  const ready = dwarfs.filter((d) => d.status === 'ready' && (d.beerBuff ?? 0) <= 0);
+  if (!ready.length) return;
+  const tables = tavernTables(grid).filter((table) => grid.tiles[table.y][table.x].beer);
+  if (!tables.length) return;
+  const pairs = [];
+  for (const dwarf of ready) {
+    const dist = distanceMap(grid, dwarfTile(dwarf));
+    for (const table of tables) {
+      const tile = grid.tiles[table.y][table.x];
+      if (tile.tableReserved) continue;
+      const d = dist[table.y * grid.size + table.x];
+      if (d >= 0) pairs.push({ dwarf, table, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+  for (const { dwarf, table } of pairs) {
+    if (dwarf.status !== 'ready' || (dwarf.beerBuff ?? 0) > 0) continue;
+    const tile = grid.tiles[table.y][table.x];
+    if (!tile.beer || tile.tableReserved) continue;
+    const path = findPath(grid, dwarfTile(dwarf), table);
+    if (!path) continue;
+    tile.tableReserved = dwarf.id;
+    dwarf.task = { type: 'drink', table, drinkProgress: 0 };
+    dwarf.path = path;
+    dwarf.status = 'working';
+  }
 }
 
 function assignMushroomSupplies(ready, ctx) {
@@ -771,6 +871,86 @@ function updateRescue(dwarf, task, ctx, dt) {
   setReady(dwarf);
 }
 
+function updateBeerDelivery(dwarf, task, ctx) {
+  if (dwarf.path.length) return;
+  if (task.phase === 'toBarrel') {
+    const barrelTile = getTile(ctx.grid, task.barrel.x, task.barrel.y);
+    if (!barrelTile?.beerReady) {
+      const tableTile = getTile(ctx.grid, task.table.x, task.table.y);
+      if (tableTile) tableTile.tableReserved = null;
+      setReady(dwarf);
+      return;
+    }
+    barrelTile.beerReady = false;
+    const path = findPath(ctx.grid, dwarfTile(dwarf), task.table);
+    if (!path) {
+      barrelTile.beerReady = true;
+      const tableTile = getTile(ctx.grid, task.table.x, task.table.y);
+      if (tableTile) tableTile.tableReserved = null;
+      setReady(dwarf);
+      return;
+    }
+    dwarf.path = path;
+    task.phase = 'toTable';
+    return;
+  }
+  const tableTile = getTile(ctx.grid, task.table.x, task.table.y);
+  if (tableTile) {
+    tableTile.beer = true;
+    tableTile.tableReserved = null;
+  }
+  setReady(dwarf);
+}
+
+function updateDrink(dwarf, task, ctx, dt) {
+  if (dwarf.path.length) return;
+  dwarf.status = 'drinking';
+  const tableTile = getTile(ctx.grid, task.table.x, task.table.y);
+  if (!tableTile?.beer) {
+    if (tableTile) tableTile.tableReserved = null;
+    setReady(dwarf);
+    return;
+  }
+  task.drinkProgress += dt;
+  if (task.drinkProgress < 3) return;
+  tableTile.beer = false;
+  tableTile.tableReserved = null;
+  let paid = false;
+  for (let y = 0; y < ctx.grid.size && !paid; y++) {
+    for (let x = 0; x < ctx.grid.size && !paid; x++) {
+      const tile = getTile(ctx.grid, x, y);
+      if (TILE_TYPES[tile.type].room !== 'throne_hall' && TILE_TYPES[tile.type].room !== 'treasury') continue;
+      if (tile.type === 'throne') continue;
+      const cap = ROOMS[TILE_TYPES[tile.type].room].capacity.gold;
+      const used = (tile.stored?.gold ?? 0) + (tile.reserved?.gold ?? 0);
+      if (used >= cap) continue;
+      tile.stored.gold = (tile.stored.gold ?? 0) + BEER_PRICE;
+      paid = true;
+    }
+  }
+  applyBeerBuff(dwarf);
+  setReady(dwarf);
+  ctx.notify?.({ text: `${dwarf.name} hat Bier getrunken und erhält einen Buff`, dwarfId: dwarf.id });
+}
+
+function applyBeerBuff(dwarf) {
+  dwarf.beerBuff = BEER_BUFF_SECONDS;
+  dwarf.moveSpeed = dwarf.baseMoveSpeed + BEER_BUFF_MOVE_SPEED;
+  dwarf.damage = dwarf.baseDamage + BEER_BUFF_DAMAGE;
+  dwarf.maxHp = dwarf.baseMaxHp + BEER_BUFF_MAX_HP;
+  dwarf.hp = Math.min(dwarf.maxHp, dwarf.hp + BEER_BUFF_MAX_HP);
+}
+
+function updateBeerBuff(dwarf, dt) {
+  if (!dwarf.beerBuff) return;
+  dwarf.beerBuff = Math.max(0, dwarf.beerBuff - dt);
+  if (dwarf.beerBuff > 0) return;
+  dwarf.moveSpeed = dwarf.baseMoveSpeed;
+  dwarf.damage = dwarf.baseDamage;
+  dwarf.maxHp = dwarf.baseMaxHp;
+  dwarf.hp = Math.min(dwarf.hp, dwarf.baseMaxHp);
+}
+
 function updateMushroomSupply(dwarf, task, ctx) {
   if (dwarf.path.length) return;
   if (task.phase === 'toMushroom') {
@@ -1012,6 +1192,7 @@ export function setAlarm(dwarfs, grid, target) {
 export function updateDwarfBrain(dwarf, ctx, dt) {
   const { grid, orders, stock, items } = ctx;
   const task = dwarf.task;
+  updateBeerBuff(dwarf, dt);
   if (task?.type === 'idle') {
     if (!dwarf.path.length) setReady(dwarf);
     return;
@@ -1035,6 +1216,14 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   }
   if (task?.type === 'mushroomSupply') {
     updateMushroomSupply(dwarf, task, ctx);
+    return;
+  }
+  if (task?.type === 'beerDelivery') {
+    updateBeerDelivery(dwarf, task, ctx);
+    return;
+  }
+  if (task?.type === 'drink') {
+    updateDrink(dwarf, task, ctx, dt);
     return;
   }
   if (task?.type === 'brew') {
@@ -1120,6 +1309,14 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
 export function describeActivity(dwarf, grid) {
   const status = DWARF_STATUS[dwarf.status].name;
   const task = dwarf.task;
+  if ((dwarf.beerBuff ?? 0) > 0) {
+    const buffLeft = Math.ceil(dwarf.beerBuff);
+    if (buffLeft > 0) return `${status}: Bier-Buff ${buffLeft}s`;
+  }
+  if (task?.type === 'beerDelivery') return `${status}: bringt Bier zur Taverne`;
+  if (task?.type === 'drink') return dwarf.path.length
+    ? `${status}: geht zur Taverne`
+    : `${status}: trinkt Bier`;
   if (task?.type === 'mushroomSupply') return `${status}: bringt Pilz zur Brauerei`;
   if (task?.type === 'brew') return dwarf.path.length
     ? `${status}: geht zum Braufass`

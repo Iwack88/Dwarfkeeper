@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
@@ -343,6 +343,14 @@ function drawClaimed(t, x0, y0, x1, y1) {
           ctx.fillRect(px + t * 0.15, py + t * 0.82, t * 0.7 * progress, Math.max(2, t * 0.07));
         }
       }
+      if (grid.tiles[y][x].type === 'tavern' && t >= 14) {
+        const table = grid.tiles[y][x];
+        ctx.font = `${Math.max(8, t * 0.42)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(table.beer ? '🍻' : '▦', px + t / 2, py + t / 2);
+      }
       if (grid.tiles[y][x].bed != null && t >= 14) {
         ctx.fillStyle = '#7a3b3b';
         ctx.fillRect(px + t * 0.18, py + t * 0.3, t * 0.64, t * 0.4);
@@ -420,6 +428,7 @@ function roomParts(room) {
   if (room.gate) parts.push(`🚪 Level ${room.gate.level} · Digger ${room.gate.charges} · Träger ${room.gate.porterCharges ?? 0} · Säufer ${room.gate.drunkardCharges ?? 0}`);
   if (room.infirmaryBeds) parts.push(`🏥 ${room.infirmaryBeds.occupied}/${room.infirmaryBeds.total} Betten`);
   if (room.breweryBarrels) parts.push(`🍺 ${room.breweryBarrels.ready}/${room.breweryBarrels.total} Fässer`);
+  if (room.tavernTables) parts.push(`🍻 ${room.tavernTables.withBeer}/${room.tavernTables.total} Tische mit Bier`);
   if (room.throne) parts.push(`👑 Thron HP ${room.throne.hp}/${room.throne.maxHp}`);
   return parts;
 }
@@ -514,7 +523,8 @@ function drawDwarfs(t) {
 }
 
 function dwarfInfo(d) {
-  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${Math.floor(d.hunger)} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${Math.floor(d.morale)}${d.morale < MORALE_ANGRY_BELOW ? ' 😠' : ''} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}`;
+  const buff = d.beerBuff > 0 ? ` · Bier-Buff ${Math.ceil(d.beerBuff)}s` : '';
+  return `${d.icon} ${d.name} (${DWARF_ROLES[d.role].name}) Lv${d.level} · ${describeActivity(d, grid)}\nHP ${d.hp}/${d.maxHp} · Hunger ${Math.floor(d.hunger)} · Erschöpfung ${Math.floor(d.exhaustion)}% · Moral ${Math.floor(d.morale)}${d.morale < MORALE_ANGRY_BELOW ? ' 😠' : ''} · Gehalt ${d.salary} · Tempo ${d.moveSpeed} · Schaden ${d.damage}${buff}`;
 }
 
 function stockText() {
