@@ -45,11 +45,12 @@ export function createDwarf(role, tileX, tileY) {
 
 let nextGoblinId = 1;
 
-export function createGoblin(tileX, tileY) {
+export function createGoblin(tileX, tileY, owner = 'neutral') {
   return {
     id: nextGoblinId++,
-    name: `Goblin ${nextGoblinId - 1}`,
-    icon: '👹',
+    name: owner === 'neutral' ? `Neutrales Wesen ${nextGoblinId - 1}` : `Goblin ${nextGoblinId - 1}`,
+    icon: owner === 'neutral' ? '⚪' : '👹',
+    owner,
     x: tileX + 0.5,
     y: tileY + 0.5,
     hp: GOBLIN_MAX_HP,
@@ -1075,6 +1076,7 @@ export function updateDwarfCombat(dwarf, enemies, ctx, dt) {
 
 export function updateGoblinCombat(goblin, dwarfs, ctx, dt) {
   if (goblin.hp <= 0) return;
+  if (goblin.owner === 'neutral') return;
   goblin.attackTimer = Math.max(0, goblin.attackTimer - dt);
   const targets = dwarfs.filter((dwarf) => dwarf.hp > 0 && dwarf.status !== 'unconscious');
   let target = targets
@@ -1286,7 +1288,7 @@ export function updateDwarfBrain(dwarf, ctx, dt) {
   if (order.type === 'dig') {
     const resource = dig(tile);
     if (Math.random() < GOBLIN_SPAWN_CHANCE && ctx.enemies) {
-      const goblin = createGoblin(order.x, order.y);
+      const goblin = createGoblin(order.x, order.y, 'neutral');
       ctx.enemies.push(goblin);
       ctx.notify?.({ text: `Goblin unter Feld ${order.x}/${order.y} entdeckt`, enemyId: goblin.id });
     }

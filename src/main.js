@@ -97,7 +97,7 @@ const botGoblinPositions = [
   { x: grid.enemyBase.x + 3, y: grid.enemyBase.y + 3 },
   { x: grid.enemyBase.x + 5, y: grid.enemyBase.y + 3 },
 ];
-for (const pos of botGoblinPositions) enemies.push(createGoblin(pos.x, pos.y));
+for (const pos of botGoblinPositions) enemies.push(createGoblin(pos.x, pos.y, 'enemy'));
 
 const botState = {
   gold: 200,
@@ -508,10 +508,10 @@ function drawEnemies(t) {
     const r = t * 0.34;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#7e2f2f';
+    ctx.fillStyle = enemy.owner === 'neutral' ? '#bfc5ca' : enemy.owner === 'enemy' ? '#7e2f2f' : '#7e2f2f';
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#e44b4b';
+    ctx.strokeStyle = enemy.owner === 'neutral' ? '#ffffff' : '#e44b4b';
     ctx.stroke();
     ctx.font = `${Math.max(8, r * 1.25)}px sans-serif`;
     ctx.fillStyle = '#fff';
@@ -588,6 +588,16 @@ function loop(now) {
   botDecisionTimer -= dt;
   if (botDecisionTimer <= 0) {
     botDecisionTimer = 10;
+    const nearestNeutral = enemies.find((enemy) => enemy.owner === 'neutral'
+      && Math.hypot(enemy.x - (grid.enemyBase.x + 4), enemy.y - (grid.enemyBase.y + 4)) <= 16);
+    if (nearestNeutral) {
+      nearestNeutral.owner = 'enemy';
+      nearestNeutral.icon = '👹';
+      nearestNeutral.name = `Gegner-Goblin ${nearestNeutral.id}`;
+      botState.diggers++;
+      botState.threat = 'Neutrale Einheit gefunden';
+      notify('Gegnerischer Bot hat eine neutrale Einheit gefunden');
+    }
     if (botState.bedrooms === 0) {
       botState.bedrooms = 1;
       botState.threat = 'Schlafbedarf erkannt';
@@ -1210,7 +1220,7 @@ document.getElementById('dev-fog').addEventListener('change', (event) => {
 
 document.getElementById('dev-spawn-goblin').addEventListener('click', () => {
   const throne = grid.enemyThroneStart;
-  const goblin = createGoblin(throne.x + 2, throne.y + 2);
+  const goblin = createGoblin(throne.x + 2, throne.y + 2, 'enemy');
   enemies.push(goblin);
   botState.threat = 'Goblins verstärkt';
   refreshBotState();
