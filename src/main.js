@@ -504,6 +504,19 @@ function stockText() {
   return parts.length ? parts.join('  ') : 'Lager leer';
 }
 
+function syncGoldStock() {
+  let gold = 0;
+  for (const row of grid.tiles) {
+    for (const tile of row) {
+      const roomType = TILE_TYPES[tile.type].room;
+      if (roomType !== 'throne_hall' && roomType !== 'treasury') continue;
+      if (tile.type === 'throne') continue;
+      gold += tile.stored?.gold ?? 0;
+    }
+  }
+  stock.gold = gold;
+}
+
 let last = performance.now();
 let assignTimer = 0;
 let paydayTimer = PAYDAY_INTERVAL;
@@ -560,6 +573,7 @@ function loop(now) {
     const room = getRoom(grid, selectedRoomSeed.x, selectedRoomSeed.y);
     if (room) info.textContent = roomInfo(room);
   }
+  syncGoldStock();
   stockEl.textContent = stockText();
   draw();
   requestAnimationFrame(loop);
