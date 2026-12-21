@@ -1,6 +1,7 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
+import { createEnemyBot, botDecide, botBuildRoom } from 'dk/bot.js';
 import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
@@ -99,15 +100,8 @@ const botGoblinPositions = [
 ];
 for (const pos of botGoblinPositions) enemies.push(createGoblin(pos.x, pos.y, 'enemy'));
 
-const botState = {
-  gold: 200,
-  diggers: 2,
-  porters: 1,
-  bedrooms: 0,
-  treasuryTiles: 0,
-  infirmaryBeds: 0,
-  threat: 'Aufbau',
-};
+const botState = createEnemyBot(grid);
+botState.threat = 'Aufbau';
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -594,18 +588,8 @@ function loop(now) {
       botState.threat = 'Feindliche Wesen erkannt';
       notify('Gegnerischer Bot bekämpft neutrale Wesen');
     }
-    if (botState.bedrooms === 0) {
-      botState.bedrooms = 1;
-      botState.threat = 'Schlafbedarf erkannt';
-      notify('Gegnerischer Bot baut einen Schlafraum');
-    } else if (botState.treasuryTiles < 8) {
-      botState.treasuryTiles += 4;
-      botState.threat = 'Lagerbedarf erkannt';
-      notify('Gegnerischer Bot erweitert sein Lager');
-    } else {
-      const nearby = dwarfs.some((d) => Math.abs(d.x - (grid.enemyBase.x + 4)) <= 10 && Math.abs(d.y - (grid.enemyBase.y + 4)) <= 10);
-      botState.threat = nearby ? 'Spieler-Einheiten in der Nähe' : 'Wirtschaft stabil';
-    }
+    botState.threat = botDecide(botState, grid);
+    notify(`Gegnerischer Bot: ${botState.threat}`);
     refreshBotState();
   }
   for (const row of grid.tiles) {
@@ -1194,7 +1178,7 @@ const devBotState = document.getElementById('dev-bot-state');
 
 function refreshBotState() {
   devBotState.textContent =
-    `Gegner-Dungeon\nGold: ${botState.gold}\nDigger: ${botState.diggers}\nTräger: ${botState.porters}\nSchlafräume: ${botState.bedrooms}\nLager-Tiles: ${botState.treasuryTiles}\nLazarett-Betten: ${botState.infirmaryBeds}\nBedrohung: ${botState.threat}`;
+    `Gegner-Dungeon\nGold: ${botState.gold}\nDigger: ${botState.diggers}\nTräger: ${botState.porters}\nSchlafraum-Tiles: ${botState.bedrooms * 4}\nLager-Tiles: ${botState.treasuryTiles}\nLazarett-Betten: ${botState.infirmaryBeds}\nBedrohung: ${botState.threat}`;
 }
 
 document.getElementById('btn-dev').addEventListener('click', () => {
@@ -1224,15 +1208,15 @@ document.getElementById('dev-spawn-goblin').addEventListener('click', () => {
 });
 
 document.getElementById('dev-build-sleep').addEventListener('click', () => {
-  botState.bedrooms++;
+  botBuildRoom(botState, grid, 'bedroom');
   botState.threat = botState.bedrooms > 0 ? 'Schlafraum gesichert' : 'Aufbau';
   refreshBotState();
   notify('Dev: Gegnerischer Bot baut einen Schlafraum');
 });
 
 document.getElementById('dev-build-lager').addEventListener('click', () => {
-  botState.treasuryTiles += 4;
-  botState.threat = 'Lager erweitert';
+  botBuildRoom(botState, grid, 'treasury');
+  botState.threat = botState.treasuryTiles > 0 ? 'Lager erweitert' : 'Keine Lager-Fläche';
   refreshBotState();
   notify('Dev: Gegnerischer Bot baut Lager-Tiles');
 });
