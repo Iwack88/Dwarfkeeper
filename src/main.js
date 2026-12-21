@@ -86,7 +86,11 @@ function renderNotifications() {
 }
 
 const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
-const dwarfs = [0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3));
+const dwarfs = [
+  ...[0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3)),
+  createDwarf('porter', baseStart + 3, baseStart + 4),
+  createDwarf('porter', baseStart + 4, baseStart + 4),
+];
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
