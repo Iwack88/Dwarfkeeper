@@ -85,12 +85,29 @@ function renderNotifications() {
   }
 }
 
-const baseStart = Math.floor((grid.size - BASE_SIZE) / 2);
+const baseStart = grid.playerBase?.x ?? Math.floor((grid.size - BASE_SIZE) / 2);
+const baseY = grid.playerBase?.y ?? Math.floor((grid.size - BASE_SIZE) / 2);
 const dwarfs = [
-  ...[0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseStart + 3)),
-  createDwarf('porter', baseStart + 3, baseStart + 4),
-  createDwarf('porter', baseStart + 4, baseStart + 4),
+  ...[0, 1, 2].map((i) => createDwarf('digger', baseStart + 3 + i, baseY + 3)),
+  createDwarf('porter', baseStart + 3, baseY + 4),
+  createDwarf('porter', baseStart + 4, baseY + 4),
 ];
+
+const botGoblinPositions = [
+  { x: grid.enemyBase.x + 3, y: grid.enemyBase.y + 3 },
+  { x: grid.enemyBase.x + 5, y: grid.enemyBase.y + 3 },
+];
+for (const pos of botGoblinPositions) enemies.push(createGoblin(pos.x, pos.y));
+
+const botState = {
+  gold: 200,
+  diggers: 2,
+  porters: 1,
+  bedrooms: 0,
+  treasuryTiles: 0,
+  infirmaryBeds: 0,
+  threat: 'Aufbau',
+};
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -137,6 +154,13 @@ function draw() {
         ctx.textBaseline = 'middle';
         ctx.font = `${Math.max(8, t * 0.5)}px sans-serif`;
         ctx.fillText('🚪', cam.x + (x + 0.5) * t, cam.y + (y + 0.5) * t);
+      }
+      if (grid.tiles[y][x].type === 'enemy_throne' && t >= 12) {
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `${Math.max(8, t * 0.5)}px sans-serif`;
+        ctx.fillText('💀', cam.x + (x + 0.5) * t, cam.y + (y + 0.5) * t);
       }
       const vein = TILE_TYPES[grid.tiles[y][x].type].vein;
       if (vein) drawVeins(cam.x + x * t, cam.y + y * t, t, x, y, vein);
@@ -241,15 +265,22 @@ function drawThroneGold(px, py, t, tile) {
 const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
   if (!tile) return false;
-  if (TILE_TYPES[tile.type].kind === 'claimed') return true;
+  if (TILE_TYPES[tile.type].kind === 'claimed' && tile.owner !== 'enemy') return true;
   if (tile.type === 'gate_owned') return true;
   return TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
 };
 
 let visibleTiles = new Set();
+let devFogEnabled = true;
 
 function rebuildVisibleTiles() {
   visibleTiles = new Set();
+  if (!devFogEnabled) {
+    for (let y = 0; y < grid.size; y++) {
+      for (let x = 0; x < grid.size; x++) visibleTiles.add(y * grid.size + x);
+    }
+    return;
+  }
   const addSight = (cx, cy) => {
     for (let dy = -GATE_SIGHT_RANGE; dy <= GATE_SIGHT_RANGE; dy++) {
       for (let dx = -GATE_SIGHT_RANGE; dx <= GATE_SIGHT_RANGE; dx++) {
@@ -264,7 +295,7 @@ function rebuildVisibleTiles() {
     for (let x = 0; x < grid.size; x++) {
       const tile = grid.tiles[y][x];
       const kind = TILE_TYPES[tile.type].kind;
-      if (kind === 'claimed' || tile.type === 'gate_owned' || (kind === 'room' && TILE_TYPES[tile.type].room !== 'gate')) addSight(x, y);
+      if ((kind === 'claimed' && tile.owner !== 'enemy') || tile.type === 'gate_owned' || (kind === 'room' && TILE_TYPES[tile.type].room !== 'gate' && tile.owner !== 'enemy')) addSight(x, y);
     }
   }
 }
@@ -549,10 +580,28 @@ let last = performance.now();
 let assignTimer = 0;
 let paydayTimer = PAYDAY_INTERVAL;
 let throneDefeatNotified = false;
+let botDecisionTimer = 8;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   updateRecruitButton();
+  botDecisionTimer -= dt;
+  if (botDecisionTimer <= 0) {
+    botDecisionTimer = 10;
+    if (botState.bedrooms === 0) {
+      botState.bedrooms = 1;
+      botState.threat = 'Schlafbedarf erkannt';
+      notify('Gegnerischer Bot baut einen Schlafraum');
+    } else if (botState.treasuryTiles < 8) {
+      botState.treasuryTiles += 4;
+      botState.threat = 'Lagerbedarf erkannt';
+      notify('Gegnerischer Bot erweitert sein Lager');
+    } else {
+      const nearby = dwarfs.some((d) => Math.abs(d.x - (grid.enemyBase.x + 4)) <= 10 && Math.abs(d.y - (grid.enemyBase.y + 4)) <= 10);
+      botState.threat = nearby ? 'Spieler-Einheiten in der Nähe' : 'Wirtschaft stabil';
+    }
+    refreshBotState();
+  }
   for (const row of grid.tiles) {
     for (const tile of row) {
       if (TILE_TYPES[tile.type].room !== 'mushroom_farm' || tile.mushroomReady) continue;
@@ -786,7 +835,7 @@ window.addEventListener('resize', () => {
 
 cam.zoom = 1;
 cam.x = window.innerWidth / 2 - (baseStart + BASE_SIZE / 2) * tilePx();
-cam.y = window.innerHeight / 2 - (baseStart + BASE_SIZE / 2) * tilePx();
+cam.y = window.innerHeight / 2 - (baseY + BASE_SIZE / 2) * tilePx();
 clampCamera();
 resize();
 requestAnimationFrame(loop);
@@ -1000,6 +1049,7 @@ function renderRooms() {
   roomRecruitButtons.clear();
   const rooms = listRooms(grid);
   for (const [type, def] of Object.entries(ROOMS)) {
+    if (type === 'enemy_throne_hall') continue;
     const members = rooms.filter((r) => r.type === type);
     const title = document.createElement('div');
     title.className = 'cat-title';
@@ -1131,6 +1181,54 @@ document.getElementById('notifications-close').addEventListener('click', () => {
 
 document.getElementById('recruit-close').addEventListener('click', () => {
   recruitPanel.hidden = true;
+});
+
+const devMenu = document.getElementById('dev-menu');
+const devBotState = document.getElementById('dev-bot-state');
+
+function refreshBotState() {
+  devBotState.textContent =
+    `Gegner-Dungeon\nGold: ${botState.gold}\nDigger: ${botState.diggers}\nTräger: ${botState.porters}\nSchlafräume: ${botState.bedrooms}\nLager-Tiles: ${botState.treasuryTiles}\nLazarett-Betten: ${botState.infirmaryBeds}\nBedrohung: ${botState.threat}`;
+}
+
+document.getElementById('btn-dev').addEventListener('click', () => {
+  closeCreatures();
+  closeRooms();
+  recruitPanel.hidden = true;
+  refreshBotState();
+  devMenu.hidden = false;
+});
+
+document.getElementById('dev-close').addEventListener('click', () => {
+  devMenu.hidden = true;
+});
+
+document.getElementById('dev-fog').addEventListener('change', (event) => {
+  devFogEnabled = event.target.checked;
+  notify(devFogEnabled ? 'Fog of War aktiviert' : 'Fog of War für Test ausgeschaltet');
+});
+
+document.getElementById('dev-spawn-goblin').addEventListener('click', () => {
+  const throne = grid.enemyThroneStart;
+  const goblin = createGoblin(throne.x + 2, throne.y + 2);
+  enemies.push(goblin);
+  botState.threat = 'Goblins verstärkt';
+  refreshBotState();
+  notify('Dev: Goblin am gegnerischen Thron gespawnt');
+});
+
+document.getElementById('dev-build-sleep').addEventListener('click', () => {
+  botState.bedrooms++;
+  botState.threat = botState.bedrooms > 0 ? 'Schlafraum gesichert' : 'Aufbau';
+  refreshBotState();
+  notify('Dev: Gegnerischer Bot baut einen Schlafraum');
+});
+
+document.getElementById('dev-build-lager').addEventListener('click', () => {
+  botState.treasuryTiles += 4;
+  botState.threat = 'Lager erweitert';
+  refreshBotState();
+  notify('Dev: Gegnerischer Bot baut Lager-Tiles');
 });
 
 document.getElementById('btn-alarm').addEventListener('click', () => {

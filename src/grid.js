@@ -9,35 +9,69 @@ export function createGrid(size = GRID_SIZE) {
     }
     tiles.push(row);
   }
-  const start = Math.floor((size - BASE_SIZE) / 2);
-  for (let y = start; y < start + BASE_SIZE; y++) {
-    for (let x = start; x < start + BASE_SIZE; x++) {
-      tiles[y][x].type = 'claimed';
+  const corners = [
+    { x: 4, y: 4 },
+    { x: size - 4 - BASE_SIZE, y: 4 },
+    { x: 4, y: size - 4 - BASE_SIZE },
+    { x: size - 4 - BASE_SIZE, y: size - 4 - BASE_SIZE },
+  ];
+  const playerCorner = Math.floor(Math.random() * corners.length);
+  const enemyCorner = (playerCorner + 2) % corners.length;
+  const playerBase = corners[playerCorner];
+  const enemyBase = corners[enemyCorner];
+
+  for (let y = playerBase.y; y < playerBase.y + BASE_SIZE; y++) {
+    for (let x = playerBase.x; x < playerBase.x + BASE_SIZE; x++) {
+      tiles[y][x] = { type: 'claimed', owner: 'player' };
     }
   }
-  // Thronsaal in der Mitte der Basis
-  const tStart = Math.floor((size - THRONE_SIZE) / 2);
-  const coreStart = tStart + Math.floor((THRONE_SIZE - THRONE_CORE_SIZE) / 2);
-  const coreEnd = coreStart + THRONE_CORE_SIZE;
-  for (let y = tStart; y < tStart + THRONE_SIZE; y++) {
-    for (let x = tStart; x < tStart + THRONE_SIZE; x++) {
-      const isThrone = x >= coreStart && x < coreEnd && y >= coreStart && y < coreEnd;
+
+  const tStart = { x: playerBase.x + (BASE_SIZE - THRONE_SIZE) / 2, y: playerBase.y + (BASE_SIZE - THRONE_SIZE) / 2 };
+  tStart.x = Math.floor(tStart.x);
+  tStart.y = Math.floor(tStart.y);
+  const coreStart = { x: tStart.x + (THRONE_SIZE - THRONE_CORE_SIZE) / 2, y: tStart.y + (THRONE_SIZE - THRONE_CORE_SIZE) / 2 };
+  coreStart.x = Math.floor(coreStart.x);
+  coreStart.y = Math.floor(coreStart.y);
+  const coreEnd = { x: coreStart.x + THRONE_CORE_SIZE, y: coreStart.y + THRONE_CORE_SIZE };
+  for (let y = tStart.y; y < tStart.y + THRONE_SIZE; y++) {
+    for (let x = tStart.x; x < tStart.x + THRONE_SIZE; x++) {
+      const isThrone = x >= coreStart.x && x < coreEnd.x && y >= coreStart.y && y < coreEnd.y;
       tiles[y][x] = {
         type: isThrone ? 'throne' : 'throne_hall',
+        owner: 'player',
         stored: {},
         reserved: {},
       };
       if (isThrone) tiles[y][x].throneHp = THRONE_MAX_HP;
     }
   }
-  // Startgold gleichmäßig auf den Thronsaal verteilen
   let gold = START_GOLD;
-  for (let y = tStart; y < tStart + THRONE_SIZE && gold > 0; y++) {
-    for (let x = tStart; x < tStart + THRONE_SIZE && gold > 0; x++) {
-      if (x >= coreStart && x < coreEnd && y >= coreStart && y < coreEnd) continue;
+  for (let y = tStart.y; y < tStart.y + THRONE_SIZE && gold > 0; y++) {
+    for (let x = tStart.x; x < tStart.x + THRONE_SIZE && gold > 0; x++) {
+      if (x >= coreStart.x && x < coreEnd.x && y >= coreStart.y && y < coreEnd.y) continue;
       const put = Math.min(gold, ROOMS.throne_hall.capacity.gold);
       tiles[y][x].stored.gold = put;
       gold -= put;
+    }
+  }
+
+  for (let y = enemyBase.y; y < enemyBase.y + BASE_SIZE; y++) {
+    for (let x = enemyBase.x; x < enemyBase.x + BASE_SIZE; x++) {
+      tiles[y][x] = { type: 'enemy_claimed', owner: 'enemy' };
+    }
+  }
+  const enemyThroneStart = { x: enemyBase.x + 2, y: enemyBase.y + 2 };
+  const enemyCoreStart = { x: enemyThroneStart.x + 1, y: enemyThroneStart.y + 1 };
+  for (let y = enemyThroneStart.y; y < enemyThroneStart.y + THRONE_SIZE; y++) {
+    for (let x = enemyThroneStart.x; x < enemyThroneStart.x + THRONE_SIZE; x++) {
+      const isThrone = x >= enemyCoreStart.x && x < enemyCoreStart.x + 2 && y >= enemyCoreStart.y && y < enemyCoreStart.y + 2;
+      tiles[y][x] = {
+        type: isThrone ? 'enemy_throne' : 'enemy_throne_hall',
+        owner: 'enemy',
+        stored: {},
+        reserved: {},
+      };
+      if (isThrone) tiles[y][x].throneHp = THRONE_MAX_HP;
     }
   }
   // Zufälliges Tor nahe der Basis (3x3 Raum)
@@ -48,12 +82,12 @@ export function createGrid(size = GRID_SIZE) {
     drunkard: ROOMS.gate.recruitCharges.drunkard,
   };
   const side = Math.floor(Math.random() * 4);
-  let gx = start + Math.floor((BASE_SIZE - gateSize) / 2);
-  let gy = start + Math.floor((BASE_SIZE - gateSize) / 2);
-  if (side === 0) gy = start - gateSize - 3;
-  if (side === 1) gy = start + BASE_SIZE + 3;
-  if (side === 2) gx = start - gateSize - 3;
-  if (side === 3) gx = start + BASE_SIZE + 3;
+  let gx = playerBase.x + Math.floor((BASE_SIZE - gateSize) / 2);
+  let gy = playerBase.y + Math.floor((BASE_SIZE - gateSize) / 2);
+  if (side === 0) gy = playerBase.y - gateSize - 3;
+  if (side === 1) gy = playerBase.y + BASE_SIZE + 3;
+  if (side === 2) gx = playerBase.x - gateSize - 3;
+  if (side === 3) gx = playerBase.x + BASE_SIZE + 3;
   gx = Math.max(1, Math.min(size - gateSize - 1, gx));
   gy = Math.max(1, Math.min(size - gateSize - 1, gy));
   for (let y = gy; y < gy + gateSize; y++) {
@@ -66,7 +100,14 @@ export function createGrid(size = GRID_SIZE) {
     }
   }
   scatterClusters(tiles, size, 'gold', GOLD_SHARE, GOLD_CLUSTER_MIN, GOLD_CLUSTER_MAX);
-  return { size, tiles };
+  return {
+    size,
+    tiles,
+    playerBase,
+    enemyBase,
+    playerThroneStart: tStart,
+    enemyThroneStart,
+  };
 }
 
 // Verwandelt `share` aller Erd-Tiles in zusammenhängende Cluster (Größe min..max) des Typs
@@ -206,10 +247,12 @@ export function storageRoomsFor(resource) {
   return primary ? [primary] : [];
 }
 
-export function findThrone(grid) {
+export function findThrone(grid, owner = 'player') {
   for (let y = 0; y < grid.size; y++) {
     for (let x = 0; x < grid.size; x++) {
-      if (grid.tiles[y][x].type === 'throne') return { x, y, tile: grid.tiles[y][x] };
+      const tile = grid.tiles[y][x];
+      if (owner === 'enemy' && tile.type === 'enemy_throne') return { x, y, tile };
+      if (owner === 'player' && tile.type === 'throne') return { x, y, tile };
     }
   }
   return null;
@@ -241,6 +284,18 @@ export function damageThrone(grid, amount) {
     }
   }
   return found ? hp : 0;
+}
+
+export function getEnemyThroneHp(grid) {
+  const throne = findThrone(grid, 'enemy');
+  return throne ? (throne.tile.throneHp ?? THRONE_MAX_HP) : 0;
+}
+
+export function damageEnemyThrone(grid, amount) {
+  const throne = findThrone(grid, 'enemy');
+  if (!throne) return 0;
+  throne.tile.throneHp = Math.max(0, (throne.tile.throneHp ?? THRONE_MAX_HP) - amount);
+  return throne.tile.throneHp;
 }
 
 // Zusammenhängende Tiles desselben Raumtyps bilden einen Raum (4er-Nachbarschaft)

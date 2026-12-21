@@ -27,9 +27,12 @@ export const TILE_TYPES = {
   diamond: { name: 'Diamant', color: '#bff3ff', kind: 'minable', digTime: 210, resource: 'diamond' },
   empty: { name: 'Leer', color: '#3a2d22', kind: 'empty' },
   claimed: { name: 'Erobert (Steinboden)', color: '#4f5360', kind: 'claimed' },
+  enemy_claimed: { name: 'Feindlicher Steinboden', color: '#5f4545', kind: 'claimed' },
   treasury: { name: 'Schatzkammer', color: '#8a6d45', kind: 'room', room: 'treasury' },
   throne_hall: { name: 'Thronsaal', color: '#6b5a35', kind: 'room', room: 'throne_hall' },
   throne: { name: 'Thron', color: '#ffd34d', kind: 'room', room: 'throne_hall' },
+  enemy_throne_hall: { name: 'Feindlicher Thronsaal', color: '#6f3030', kind: 'room', room: 'enemy_throne_hall' },
+  enemy_throne: { name: 'Feindlicher Thron', color: '#d65b4b', kind: 'room', room: 'enemy_throne_hall' },
   bedroom: { name: 'Schlafraum', color: '#5a4a6b', kind: 'room', room: 'bedroom' },
   mushroom_farm: { name: 'Pilzfarm', color: '#6f4c69', kind: 'room', room: 'mushroom_farm' },
   brewery: { name: 'Brauerei', color: '#9a6b3d', kind: 'room', room: 'brewery' },
@@ -110,6 +113,7 @@ export const GOLD_CLUSTER_MAX = 15;
 // Räume: Kapazität pro Tile und Ressource
 export const ROOMS = {
   throne_hall: { name: 'Thronsaal', icon: '👑', color: '#ffd34d', capacity: { gold: 10 }, buildable: false, tileType: 'throne_hall', costPerTile: {}, minTiles: 1 }, // Startgebäude: Lager und Hauptgebäude
+  enemy_throne_hall: { name: 'Feindlicher Thronsaal', icon: '💀', color: '#d65b4b', capacity: { gold: 10 }, buildable: false, tileType: 'enemy_throne_hall', costPerTile: {}, minTiles: 1 },
   treasury: { name: 'Schatzkammer', icon: '🪙', color: '#b8945f', capacity: { gold: 10 }, buildable: true, tileType: 'treasury', costPerTile: { gold: 5 }, minTiles: 1 },
   // buildable: im Baumenü wählbar; costPerTile: Kosten pro Tile; slotsPerTile: Schlafplätze pro Tile
   // minTiles: Mindestanzahl Tiles, damit der Raum funktioniert (Thronsaal/Schlafraum: keine)

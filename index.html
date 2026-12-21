@@ -16,6 +16,7 @@
   <button id="btn-recruit" type="button" hidden>⚔️ Anwerben</button>
   <button id="btn-alarm" type="button">📯 Alarm</button>
   <button id="btn-notifications" type="button">❗ Nachrichten</button>
+  <button id="btn-dev" type="button">🛠 Dev</button>
 </div>
 <div id="creatures" class="overview" hidden>
   <div class="panel-head"><strong>Kreaturen</strong><button id="creatures-close" type="button">✕</button></div>
@@ -32,6 +33,14 @@
 <div id="recruit" class="overview" hidden>
   <div class="panel-head"><strong>Digger anwerben</strong><button id="recruit-close" type="button">✕</button></div>
   <div id="recruit-list"></div>
+</div>
+<div id="dev-menu" class="overview" hidden>
+  <div class="panel-head"><strong>Dev-Menü</strong><button id="dev-close" type="button">✕</button></div>
+  <label><input id="dev-fog" type="checkbox" checked> Fog of War aktiv</label>
+  <button id="dev-spawn-goblin" type="button" class="creature">👹 Goblin an gegnerischem Thron spawnen</button>
+  <button id="dev-build-sleep" type="button" class="creature">🛏️ Bot baut Schlafraum (Test)</button>
+  <button id="dev-build-lager" type="button" class="creature">🪙 Bot baut Lager (Test)</button>
+  <div id="dev-bot-state"></div>
 </div>
 <div id="build-menu" hidden></div>
 <div id="hud">

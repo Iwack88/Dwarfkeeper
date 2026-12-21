@@ -169,3 +169,21 @@ button.active {
 #build-menu[hidden] { display: none; }
 #build-menu button { text-align: left; padding: 10px; }
 #build-menu .build-hint { font-size: 13px; opacity: .8; }
+
+#dev-menu label {
+  display: block;
+  margin: 10px 0;
+  font-size: 16px;
+}
+
+#dev-menu .creature {
+  margin-top: 8px;
+}
+
+#dev-bot-state {
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  white-space: pre-line;
+}
