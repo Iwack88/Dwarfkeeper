@@ -65,13 +65,18 @@ export function createGrid(size = GRID_SIZE) {
   for (let y = enemyThroneStart.y; y < enemyThroneStart.y + THRONE_SIZE; y++) {
     for (let x = enemyThroneStart.x; x < enemyThroneStart.x + THRONE_SIZE; x++) {
       const isThrone = x >= enemyCoreStart.x && x < enemyCoreStart.x + 2 && y >= enemyCoreStart.y && y < enemyCoreStart.y + 2;
+      const isGoldRing = !isThrone;
       tiles[y][x] = {
         type: isThrone ? 'enemy_throne' : 'enemy_throne_hall',
         owner: 'enemy',
         stored: {},
         reserved: {},
       };
-      if (isThrone) tiles[y][x].throneHp = THRONE_MAX_HP;
+      if (isThrone) {
+        tiles[y][x].throneHp = THRONE_MAX_HP;
+      } else if (isGoldRing) {
+        tiles[y][x].stored.gold = 10;
+      }
     }
   }
   // Zufälliges Tor nahe der Basis (3x3 Raum)
@@ -81,15 +86,15 @@ export function createGrid(size = GRID_SIZE) {
     porter: ROOMS.gate.recruitCharges.porter,
     drunkard: ROOMS.gate.recruitCharges.drunkard,
   };
-  const side = Math.floor(Math.random() * 4);
-  let gx = playerBase.x + Math.floor((BASE_SIZE - gateSize) / 2);
-  let gy = playerBase.y + Math.floor((BASE_SIZE - gateSize) / 2);
-  if (side === 0) gy = playerBase.y - gateSize - 3;
-  if (side === 1) gy = playerBase.y + BASE_SIZE + 3;
-  if (side === 2) gx = playerBase.x - gateSize - 3;
-  if (side === 3) gx = playerBase.x + BASE_SIZE + 3;
-  gx = Math.max(1, Math.min(size - gateSize - 1, gx));
-  gy = Math.max(1, Math.min(size - gateSize - 1, gy));
+  const gateCandidates = [
+    { x: playerBase.x - gateSize - 6, y: playerBase.y + Math.floor((BASE_SIZE - gateSize) / 2) },
+    { x: playerBase.x + BASE_SIZE + 6, y: playerBase.y + Math.floor((BASE_SIZE - gateSize) / 2) },
+    { x: playerBase.x + Math.floor((BASE_SIZE - gateSize) / 2), y: playerBase.y - gateSize - 6 },
+    { x: playerBase.x + Math.floor((BASE_SIZE - gateSize) / 2), y: playerBase.y + BASE_SIZE + 6 },
+  ].filter((c) => c.x >= 1 && c.y >= 1 && c.x + gateSize < size - 1 && c.y + gateSize < size - 1);
+  const gatePos = gateCandidates[Math.floor(Math.random() * gateCandidates.length)];
+  let gx = gatePos.x;
+  let gy = gatePos.y;
   for (let y = gy; y < gy + gateSize; y++) {
     for (let x = gx; x < gx + gateSize; x++) {
       tiles[y][x] = {

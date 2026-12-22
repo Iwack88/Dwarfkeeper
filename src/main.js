@@ -95,11 +95,14 @@ const dwarfs = [
 ];
 
 const botUnits = [
-  createDwarf('digger', grid.enemyBase.x + 3, grid.enemyBase.y + 3, 'enemy'),
-  createDwarf('porter', grid.enemyBase.x + 5, grid.enemyBase.y + 3, 'enemy'),
+  ...[0, 1, 2].map((i) => createDwarf('digger', grid.enemyBase.x + 3 + i, grid.enemyBase.y + 3, 'enemy')),
+  createDwarf('porter', grid.enemyBase.x + 3, grid.enemyBase.y + 4, 'enemy'),
+  createDwarf('porter', grid.enemyBase.x + 4, grid.enemyBase.y + 4, 'enemy'),
 ];
 
 const botState = createEnemyBot(grid);
+botState.diggers = 3;
+botState.porters = 2;
 botState.threat = 'Aufbau';
 
 function resize() {
@@ -261,6 +264,7 @@ const isClaimed = (x, y) => {
   if (!tile) return false;
   if (TILE_TYPES[tile.type].kind === 'claimed' && tile.owner !== 'enemy') return true;
   if (tile.type === 'gate_owned') return true;
+  if (tile.owner === 'enemy') return false;
   return TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
 };
 

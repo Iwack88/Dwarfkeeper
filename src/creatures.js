@@ -670,7 +670,10 @@ function startTask(dwarf, order, stand, path) {
 
 function isClaimedKind(grid, x, y) {
   const tile = getTile(grid, x, y);
-  return !!tile && ['claimed', 'room'].includes(TILE_TYPES[tile.type].kind);
+  if (!tile) return false;
+  if (tile.owner === 'enemy') return false;
+  if (TILE_TYPES[tile.type].kind === 'room') return tile.owner !== 'enemy';
+  return TILE_TYPES[tile.type].kind === 'claimed';
 }
 
 function isAutoClaimable(tile) {
