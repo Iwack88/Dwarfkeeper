@@ -18,6 +18,7 @@ export function createEnemyBot(grid) {
     pendingRoom: null,
     roomTargets: [],
     roomProgress: new Map(),
+      roomReservations: new Set(),
   };
 }
 
@@ -61,6 +62,7 @@ export function botBuildRoom(bot, grid, roomType) {
   bot.pendingRoom = roomType;
   bot.roomTargets = candidates[0];
   bot.roomProgress = new Map(bot.roomTargets.map((c) => [`${c.x}/${c.y}`, 'dig']));
+  bot.roomReservations = new Set();
   bot.gold -= room.costPerTile.gold * 4;
   bot.lastAction = `${room.name} gebaut`;
   return true;
@@ -99,7 +101,9 @@ export function updateEnemyBot(bot, grid, units, dt) {
     const diggers = units.filter((d) => d.role === 'digger' && d.status === 'ready');
     for (const dwarf of diggers) {
       const target = bot.roomTargets.find((c) => {
+        const key = `${c.x}/${c.y}`;
         if (bot.roomProgress.get(`${c.x}/${c.y}`) === 'done') return false;
+        if (bot.roomReservations.has(key)) return false;
         const tile = getTile(grid, c.x, c.y);
         if (!tile) return false;
         if (tile.type === 'enemy_claimed') return false;
@@ -122,6 +126,7 @@ export function updateEnemyBot(bot, grid, units, dt) {
         path = findPath(grid, dwarfTile(dwarf), stand);
       }
       if (!path) continue;
+      bot.roomReservations.add(`${target.x}/${target.y}`);
       dwarf.task = { type: 'botRoom', target, phase: 'moving', progress: 0 };
       dwarf.path = path;
       dwarf.status = 'working';
@@ -138,6 +143,8 @@ export function updateEnemyBot(bot, grid, units, dt) {
     if (!tile) continue;
     if (tile.type === 'enemy_claimed') {
       bot.roomProgress.set(`${task.target.x}/${task.target.y}`, 'done');
+      bot.roomReservations.delete(`${task.target.x}/${task.target.y}`);
+      bot.roomReservations.delete(`${task.target.x}/${task.target.y}`);
       dwarf.task = null;
       dwarf.status = 'ready';
       continue;

@@ -1,4 +1,4 @@
-import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
+import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, PLAYER_WALL_COLOR, ENEMY_WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
 import { createEnemyBot, botDecide, botBuildRoom, updateEnemyBot } from 'dk/bot.js';
@@ -262,10 +262,11 @@ function drawThroneGold(px, py, t, tile) {
 const isClaimed = (x, y) => {
   const tile = getTile(grid, x, y);
   if (!tile) return false;
-  if (TILE_TYPES[tile.type].kind === 'claimed' && tile.owner !== 'enemy') return true;
+  if (TILE_TYPES[tile.type].kind === 'claimed') return true;
   if (tile.type === 'gate_owned') return true;
-  if (tile.owner === 'enemy') return false;
-  return TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
+  return tile.owner === 'enemy'
+    ? TILE_TYPES[tile.type].kind === 'room'
+    : TILE_TYPES[tile.type].kind === 'room' && TILE_TYPES[tile.type].room !== 'gate';
 };
 
 let visibleTiles = new Set();
@@ -408,13 +409,13 @@ function drawClaimed(t, x0, y0, x1, y1) {
       const s = isClaimed(x, y + 1);
       const wst = isClaimed(x - 1, y);
       if (!(n && e && s && wst && isClaimed(x - 1, y - 1) && isClaimed(x + 1, y - 1) && isClaimed(x - 1, y + 1) && isClaimed(x + 1, y + 1))) {
-        wall.push({ px, py, n, e, s, w: wst, x, y });
+        wall.push({ px, py, n, e, s, w: wst, x, y, owner: grid.tiles[y][x].owner ?? 'player' });
       }
     }
   }
   for (const c of wall) {
     const { px, py } = c;
-    ctx.fillStyle = WALL_COLOR;
+    ctx.fillStyle = c.owner === 'enemy' ? ENEMY_WALL_COLOR : PLAYER_WALL_COLOR;
     if (!c.n) ctx.fillRect(px, py, t, w);
     if (!c.s) ctx.fillRect(px, py + t - w, t, w);
     if (!c.w) ctx.fillRect(px, py, w, t);

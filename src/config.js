@@ -103,6 +103,8 @@ export const RESOURCE_ICONS = { gold: '🪙', mushroom: '🍄', coal: '⚫', iro
 // Dauer des Eroberns eines leeren Tiles in Sekunden
 export const CLAIM_TIME = 5;
 export const WALL_COLOR = '#b4b4bc';
+export const PLAYER_WALL_COLOR = '#6f8cff';
+export const ENEMY_WALL_COLOR = '#b84a4a';
 export const FLOOR_LINE_COLOR = 'rgba(0, 0, 0, 0.3)';
 
 // Goldadern: Anteil der Erd-Tiles (ohne Basis) und Cluster-Größe
