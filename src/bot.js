@@ -8,7 +8,7 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function createEnemyBot(grid) {
   return {
     owner: 'enemy',
-    gold: 200,
+    gold: countEnemyGold(grid),
     diggers: 2,
     porters: 1,
     bedrooms: 0,
@@ -19,7 +19,48 @@ export function createEnemyBot(grid) {
     roomTargets: [],
     roomProgress: new Map(),
       roomReservations: new Set(),
+      goldTargets: new Set(),
+      roomDirectionIndex: 0,
+      roomAnchor: grid.enemyBase ? { x: grid.enemyBase.x + 4, y: grid.enemyBase.y + 4 } : null,
   };
+}
+
+export function countEnemyGold(grid) {
+  let gold = 0;
+  for (const row of grid.tiles) {
+      for (const tile of row) {
+        if (tile.owner === 'enemy' && tile.type === 'enemy_throne_hall') gold += tile.stored?.gold ?? 0;
+      }
+  }
+  return gold;
+}
+
+function takeEnemyGold(grid, amount) {
+  let left = amount;
+  for (const row of grid.tiles) {
+      for (const tile of row) {
+        if (left <= 0) break;
+        if (tile.owner !== 'enemy' || tile.type !== 'enemy_throne_hall') continue;
+        const take = Math.min(left, tile.stored?.gold ?? 0);
+        tile.stored.gold -= take;
+        left -= take;
+      }
+  }
+  return left === 0;
+}
+
+function addEnemyGold(grid, amount) {
+  let left = amount;
+  for (const row of grid.tiles) {
+      for (const tile of row) {
+        if (left <= 0) break;
+        if (tile.owner !== 'enemy' || tile.type !== 'enemy_throne_hall') continue;
+        const cap = ROOMS.enemy_throne_hall.capacity.gold;
+        const put = Math.min(left, cap - (tile.stored?.gold ?? 0));
+        tile.stored.gold = (tile.stored.gold ?? 0) + put;
+        left -= put;
+      }
+  }
 }
 
 function countBotRooms(grid, bot, roomType) {
@@ -51,12 +92,30 @@ function findEnemyRoomRectangles(grid, bot, amount) {
       if (adjacent) candidates.push(rect);
     }
   }
+  const directions = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 0, y: -1 },
+  ];
+  const direction = directions[bot.roomDirectionIndex % directions.length];
+  candidates.sort((a, b) => {
+    const ac = a[0];
+    const bc = b[0];
+    const anchor = bot.roomAnchor ?? { x: grid.enemyBase.x + 4, y: grid.enemyBase.y + 4 };
+    const ad = (ac.x - anchor.x) * direction.x + (ac.y - anchor.y) * direction.y;
+    const bd = (bc.x - anchor.x) * direction.x + (bc.y - anchor.y) * direction.y;
+    if (ad !== bd) return bd - ad;
+    return (Math.abs(ac.x - anchor.x) + Math.abs(ac.y - anchor.y)) -
+      (Math.abs(bc.x - anchor.x) + Math.abs(bc.y - anchor.y));
+  });
   return candidates;
 }
 
 export function botBuildRoom(bot, grid, roomType) {
   const room = ROOMS[roomType];
   if (!room || bot.gold < room.costPerTile.gold * 4) return false;
+  if (!takeEnemyGold(grid, room.costPerTile.gold * 4)) return false;
   const candidates = findEnemyRoomRectangles(grid, bot, 2);
   if (!candidates.length) return false;
   bot.pendingRoom = roomType;
@@ -64,11 +123,13 @@ export function botBuildRoom(bot, grid, roomType) {
   bot.roomProgress = new Map(bot.roomTargets.map((c) => [`${c.x}/${c.y}`, 'dig']));
   bot.roomReservations = new Set();
   bot.gold -= room.costPerTile.gold * 4;
+  bot.roomDirectionIndex = (bot.roomDirectionIndex + 1) % 4;
   bot.lastAction = `${room.name} gebaut`;
   return true;
 }
 
 export function botDecide(bot, grid) {
+  bot.gold = countEnemyGold(grid);
   const bedCount = countBotRooms(grid, bot, 'bedroom');
   bot.bedrooms = bedCount / 4;
   const treasuryCount = countBotRooms(grid, bot, 'treasury');
@@ -97,6 +158,38 @@ function findAdjacentWalkable(grid, from, target) {
 }
 
 export function updateEnemyBot(bot, grid, units, dt) {
+  bot.gold = countEnemyGold(grid);
+  if (!bot.pendingRoom && bot.gold < 40) {
+    const diggers = units.filter((d) => d.role === 'digger' && d.status === 'ready');
+    for (const dwarf of diggers) {
+      let best = null;
+      let bestDistance = Infinity;
+      for (let y = 0; y < grid.size; y++) {
+        for (let x = 0; x < grid.size; x++) {
+          const tile = getTile(grid, x, y);
+          if (!tile || tile.type !== 'gold') continue;
+          const key = `${x}/${y}`;
+          if (bot.goldTargets.has(key)) continue;
+          const distance = Math.hypot(x - grid.enemyBase.x, y - grid.enemyBase.y);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = { x, y };
+          }
+        }
+      }
+      if (!best) break;
+      const stand = findAdjacentWalkable(grid, dwarfTile(dwarf), best);
+      if (!stand) continue;
+      const path = findPath(grid, dwarfTile(dwarf), stand);
+      if (!path) continue;
+      bot.goldTargets.add(`${best.x}/${best.y}`);
+      dwarf.task = { type: 'botGold', target: best, progress: 0 };
+      dwarf.path = path;
+      dwarf.status = 'working';
+      dwarf.owner = 'enemy';
+    }
+  }
+
   if (bot.pendingRoom && bot.roomTargets.length) {
     const diggers = units.filter((d) => d.role === 'digger' && d.status === 'ready');
     for (const dwarf of diggers) {
@@ -132,6 +225,22 @@ export function updateEnemyBot(bot, grid, units, dt) {
       dwarf.status = 'working';
       dwarf.owner = 'enemy';
     }
+  }
+
+  for (const dwarf of units) {
+    const task = dwarf.task;
+    if (!task || task.type !== 'botGold') continue;
+    if (dwarf.path.length) continue;
+    task.progress += dt;
+    if (task.progress < 7.5) continue;
+    const tile = getTile(grid, task.target.x, task.target.y);
+    if (tile?.type === 'gold') {
+      grid.tiles[task.target.y][task.target.x] = { type: 'empty', owner: 'enemy', stored: {}, reserved: {} };
+      addEnemyGold(grid, 10);
+    }
+    bot.goldTargets.delete(`${task.target.x}/${task.target.y}`);
+    dwarf.task = null;
+    dwarf.status = 'ready';
   }
 
   for (const dwarf of units) {

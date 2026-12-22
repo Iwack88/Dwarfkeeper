@@ -1,7 +1,7 @@
 import { BASE_TILE_PX, MIN_ZOOM, MAX_ZOOM, BASE_SIZE, TILE_TYPES, DWARF_ROLES, DWARF_STATUS, RESOURCE_ICONS, START_GOLD, MORALE_ANGRY_BELOW, PAYDAY_INTERVAL, MUSHROOM_GROW_TIME, BEER_BREW_TIME, BEER_PRICE, GATE_SIGHT_RANGE, PLAYER_WALL_COLOR, ENEMY_WALL_COLOR, FLOOR_LINE_COLOR, ROOMS } from 'dk/config.js';
 import { createGrid, getTile, getRoom, listRooms, canDig, getThroneHp } from 'dk/grid.js';
 import { buildableRooms, buildableTiles, costFor, buildRoom } from 'dk/building.js';
-import { createEnemyBot, botDecide, botBuildRoom, updateEnemyBot } from 'dk/bot.js';
+import { createEnemyBot, botDecide, botBuildRoom, updateEnemyBot, countEnemyGold } from 'dk/bot.js';
 import { createDwarf, createGoblin, dwarfTile, updateDwarf, updateDwarfBrain, updateGoblinCombat, setAlarm, assignTasks, startPayday, toggleOrder, setOrdersInRect, describeActivity, orderDuration, ORDER_TYPES } from 'dk/creatures.js';
 
 const canvas = document.getElementById('game');
@@ -324,6 +324,9 @@ function drawClaimed(t, x0, y0, x1, y1) {
         ctx.stroke();
       }
       if (grid.tiles[y][x].type === 'throne_hall') {
+        drawThroneGold(px, py, t, grid.tiles[y][x]);
+      }
+      if (grid.tiles[y][x].type === 'enemy_throne_hall') {
         drawThroneGold(px, py, t, grid.tiles[y][x]);
       }
       if (grid.tiles[y][x].type === 'treasury') {
@@ -1206,6 +1209,7 @@ const devBotState = document.getElementById('dev-bot-state');
 let devBotNotifications = false;
 
 function refreshBotState() {
+  botState.gold = countEnemyGold(grid);
   devBotState.textContent =
     `Gegner-Dungeon\nGold: ${botState.gold}\nDigger: ${botState.diggers}\nTräger: ${botState.porters}\nSchlafraum-Tiles: ${botState.bedrooms * 4}\nLager-Tiles: ${botState.treasuryTiles}\nLazarett-Betten: ${botState.infirmaryBeds}\nBedrohung: ${botState.threat}`;
 }
